@@ -744,7 +744,11 @@ jobs:
       - name: "Install Build Tools"
         run: |
           sudo apt-get update
-          sudo apt-get install -y debootstrap git curl
+          sudo apt-get install -y debootstrap git curl 7zip
+          archive_tool="$(command -v 7zz || command -v 7z || command -v 7za)"
+          test -x "$archive_tool"
+          echo "SHENG_7Z=$archive_tool" >> "$GITHUB_ENV"
+          echo "Using $archive_tool"
           echo "✓ Build tools installed"
 
       # ----------------------------------------------------------------
@@ -845,9 +849,8 @@ jobs:
         env:
           ARTIFACT_PASSWORD: ${{ secrets.ARTIFACT_PASSWORD }}
         run: |
-          command -v 7zz >/dev/null || sudo apt-get install -y 7zip
-          7zz a -t7z -mhe=on -p"$ARTIFACT_PASSWORD" -bsp0 -mx=1 firmware.7z firmware-xiaomi-sheng.deb
-          7zz t -p"$ARTIFACT_PASSWORD" firmware.7z >/dev/null
+          "$SHENG_7Z" a -t7z -mhe=on -p"$ARTIFACT_PASSWORD" -bsp0 -mx=1 firmware.7z firmware-xiaomi-sheng.deb
+          "$SHENG_7Z" t -p"$ARTIFACT_PASSWORD" firmware.7z >/dev/null
 
       - name: Upload encrypted firmware
         uses: actions/upload-artifact@v7
@@ -1038,6 +1041,21 @@ jobs:
             libgudev-1.0-0 \
             libpolkit-gobject-1-0
           echo "✓ Base packages installed"
+
+      - name: Enable Debian 13 security updates
+        if: ${{ inputs.distro_suite == 'trixie' }}
+        run: |
+          if ! sudo chroot "$ROOTFS_MOUNT" apt-cache policy | grep -F trixie-security; then
+            sudo tee "$ROOTFS_MOUNT/etc/apt/sources.list.d/sheng-security.sources" <<'EOF'
+          Types: deb
+          URIs: https://security.debian.org/debian-security
+          Suites: trixie-security
+          Components: main contrib non-free-firmware
+          Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+          EOF
+            sudo chroot "$ROOTFS_MOUNT" apt-get update
+            sudo chroot "$ROOTFS_MOUNT" apt-cache policy | grep -F trixie-security
+          fi
 
       - name: "Use Upstream Regulatory Database"
         run: |
@@ -1276,6 +1294,23 @@ jobs:
           sudo chroot "$ROOTFS_MOUNT" systemctl enable sheng-wlan.service
           echo "✓ WLAN MAC configured"
 
+      - name: Hold the custom sheng kernel and verify installed modules
+        if: ${{ inputs.kernel_source == 'custom_build' }}
+        run: |
+          sudo chroot "$ROOTFS_MOUNT" sh -ec '
+            pkg=linux-xiaomi-sheng
+            test "$(dpkg-query -W -f="\${db:Status-Status}" "$pkg")" = installed
+            version=$(dpkg-query -W -f="\${Version}" "$pkg")
+            test -d "/lib/modules/$version"
+            test -s /boot/Image.gz
+            test -s /boot/sm8550-xiaomi-sheng.dtb
+            apt-mark manual "$pkg"
+            apt-mark hold "$pkg"
+            apt-mark showmanual "$pkg" | grep -Ex "linux-xiaomi-sheng(:arm64)?"
+            apt-mark showhold "$pkg" | grep -Ex "linux-xiaomi-sheng(:arm64)?"
+            echo "Verified kernel package lock and modules for $version"
+          '
+
       - name: "Clean APT Cache"
         run: |
           sudo chroot "$ROOTFS_MOUNT" apt-get clean
@@ -1330,8 +1365,8 @@ jobs:
           ARTIFACT_PASSWORD: ${{ secrets.ARTIFACT_PASSWORD }}
         run: |
           test -s rootfs.img
-          7zz a -t7z -mhe=on -p"$ARTIFACT_PASSWORD" -bsp0 -mx=1 debian-rootfs.7z rootfs.img
-          7zz t -p"$ARTIFACT_PASSWORD" debian-rootfs.7z >/dev/null
+          "$SHENG_7Z" a -t7z -mhe=on -p"$ARTIFACT_PASSWORD" -bsp0 -mx=1 debian-rootfs.7z rootfs.img
+          "$SHENG_7Z" t -p"$ARTIFACT_PASSWORD" debian-rootfs.7z >/dev/null
 
       - name: Upload encrypted RootFS Image
         uses: actions/upload-artifact@v7
