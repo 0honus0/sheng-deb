@@ -369,21 +369,24 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             build-essential ninja-build git pkg-config python3-pip \
-            libglib2.0-dev libprotobuf-c-dev libqmi-glib-dev libmbim-glib-dev \
+            python3-dev python3-protobuf libglib2.0-dev libprotobuf-c-dev libqmi-glib-dev libmbim-glib-dev \
             linux-libc-dev protobuf-compiler protobuf-c-compiler
           pip3 install --upgrade meson
           echo "✓ Build tools installed"
 
-      - name: "Clone Source"
+      - name: "Fetch libssc 0.4.4 from the Debian source archive"
         run: |
-          git clone https://codeberg.org/DylanVanAssche/libssc.git source
-          echo "✓ Source cloned"
+          curl -fsSL --retry 4 --retry-all-errors --connect-timeout 20 \
+            https://deb.debian.org/debian/pool/main/libs/libssc/libssc_0.4.4.orig.tar.gz -o libssc.tar.gz
+          echo "716d6bd6b34d2d753060c6b54c9a87e34fae75b724c763bf9ef487efa3621587  libssc.tar.gz" | sha256sum -c -
+          mkdir source
+          tar -xzf libssc.tar.gz --strip-components=1 -C source
 
       - name: "Apply Patch"
         run: |
           cd source
           cp "${{ github.workspace }}/patches/wait_for_qmi_service.patch" .
-          patch -Np1 < wait_for_qmi_service.patch || true
+          patch -Np1 < wait_for_qmi_service.patch
           echo "✓ Patch applied"
 
       - name: "Build libssc"
@@ -401,7 +404,7 @@ jobs:
 
           cat > deb/DEBIAN/control << EOF
           Package: libssc
-          Version: 0.3.0-1
+          Version: 0.4.4-1
           Section: libs
           Priority: optional
           Architecture: arm64
@@ -415,7 +418,7 @@ jobs:
           find deb -type f -exec chmod 644 {} \;
           chmod 755 deb/usr/bin/ssccli
           dpkg-deb --build deb
-          mv deb.deb libssc_0.3.0-1_arm64.deb
+          mv deb.deb libssc_0.4.4-1_arm64.deb
           echo "✓ libssc packaged"
 
       - name: "Upload libssc"
@@ -460,8 +463,11 @@ jobs:
 
       - name: "Download Source"
         run: |
-          wget -q https://gitlab.freedesktop.org/hadess/iio-sensor-proxy/-/archive/3.9/iio-sensor-proxy-3.9.tar.gz
-          tar -xf iio-sensor-proxy-3.9.tar.gz
+          curl -fsSL --retry 4 --retry-all-errors --connect-timeout 20 \
+            https://deb.debian.org/debian/pool/main/i/iio-sensor-proxy/iio-sensor-proxy_3.9.orig.tar.bz2 -o iio.tar.bz2
+          echo "19a4ae99b1b8af603fc789841025f9747bf445418d69ec7389e75adb6c8186bf  iio.tar.bz2" | sha256sum -c -
+          mkdir iio-sensor-proxy-3.9
+          tar -xjf iio.tar.bz2 --strip-components=1 -C iio-sensor-proxy-3.9
           echo "✓ Source downloaded"
 
       - name: "Build iio-sensor-proxy"
