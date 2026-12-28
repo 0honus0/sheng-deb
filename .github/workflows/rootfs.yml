@@ -32,7 +32,7 @@ on:
       autologin:
         description: 'Autologin'
         type: boolean
-        default: false
+        default: true
 
       username:
         description: 'Username'
@@ -1242,11 +1242,16 @@ jobs:
       # Finalize & Unmount
       # ----------------------------------------------------------------
 
-      - name: Keep initial passwords local to the tablet
+      - name: Enable SSH password login for the Debian user
         run: |
           sudo mkdir -p "$ROOTFS_MOUNT/etc/ssh/sshd_config.d"
-          printf '%s\n' 'PasswordAuthentication no' 'KbdInteractiveAuthentication no' 'PermitRootLogin no' | \
-            sudo tee "$ROOTFS_MOUNT/etc/ssh/sshd_config.d/00-sheng-local-login.conf" >/dev/null
+          printf '%s\n' 'PasswordAuthentication yes' 'PermitRootLogin no' | \
+            sudo tee "$ROOTFS_MOUNT/etc/ssh/sshd_config.d/00-sheng-login.conf" >/dev/null
+          sudo chroot "$ROOTFS_MOUNT" systemctl enable ssh.service
+          sudo mkdir -p "$ROOTFS_MOUNT/run/sshd"
+          sudo chroot "$ROOTFS_MOUNT" /usr/sbin/sshd -T > "$RUNNER_TEMP/sshd-effective"
+          grep -qx 'passwordauthentication yes' "$RUNNER_TEMP/sshd-effective"
+          grep -qx 'permitrootlogin no' "$RUNNER_TEMP/sshd-effective"
 
       - name: "Configure fstab"
         run: |
