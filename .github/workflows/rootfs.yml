@@ -37,7 +37,7 @@ on:
       username:
         description: 'Username'
         type: string
-        default: 'username'
+        default: 'honus'
 
       hostname:
         description: 'Hostname'
@@ -1137,6 +1137,7 @@ jobs:
             -m -s /bin/bash \
             -G sudo \
             "${{ inputs.username }}"
+          sudo chroot "$ROOTFS_MOUNT" id -nG "${{ inputs.username }}" | grep -qw sudo
           echo "✓ User ${{ inputs.username }} created"
 
       - name: "Set Passwords"
