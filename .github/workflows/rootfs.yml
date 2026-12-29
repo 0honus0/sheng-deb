@@ -693,7 +693,9 @@ jobs:
         env:
           ROOTFS_PASSWORD: ${{ secrets.ROOTFS_PASSWORD }}
         run: |
-          : "${ROOTFS_PASSWORD:?Set ROOTFS_PASSWORD}"
+          if [[ -z "$ROOTFS_PASSWORD" ]]; then
+            echo "::warning::ROOTFS_PASSWORD is not set; the image will use the default password 'password'."
+          fi
           if [[ "${{ inputs.boot_mode }}" == "custom" ]]; then
             if [[ "${{ inputs.kernel_source }}" != "custom_build" ]]; then
               echo "Error: Custom partition requires custom_build kernel"
@@ -1142,7 +1144,11 @@ jobs:
         env:
           ROOTFS_PASSWORD: ${{ secrets.ROOTFS_PASSWORD }}
         run: |
-          : "${ROOTFS_PASSWORD:?Set ROOTFS_PASSWORD}"
+          if [[ -z "$ROOTFS_PASSWORD" ]]; then
+            ROOTFS_PASSWORD="password"
+          else
+            echo "::add-mask::$ROOTFS_PASSWORD"
+          fi
           printf '%s:%s\n' "${{ inputs.username }}" "$ROOTFS_PASSWORD" | \
             sudo chroot "$ROOTFS_MOUNT" chpasswd
           printf 'root:%s\n' "$ROOTFS_PASSWORD" | \

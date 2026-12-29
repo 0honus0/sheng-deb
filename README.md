@@ -29,7 +29,7 @@ Debian 使用分区标签定位根目录，无需 macOS 安装种子。使用 [s
 | 设置 | [ianchb 上游](https://github.com/ianchb/debian-sheng/blob/HEAD/.github/workflows/rootfs.yml) | 本仓库当前制镜 |
 | --- | --- | --- |
 | 桌面用户 | `username`，有 sudo 权限 | 同上。派发工作流没有覆盖 worker 的用户名 |
-| 密码 | 普通用户和 root 共用 `ROOTFS_PASSWORD`，没设置时回退到公开值 `password` | 两个账户同样取 `ROOTFS_PASSWORD`。缺少这个 Actions Secret 时制镜停止，无公开备用密码 |
+| 密码 | 普通用户和 root 共用 `ROOTFS_PASSWORD`，没设置时回退到公开值 `password` | 同上。未设置时制镜会发出警告并继续 |
 | 桌面登录 | 默认自动登录 | 中文 KDE Plasma，SDDM 自动登录。锁屏解锁和 sudo 仍可能要求输入密码 |
 | SSH | 安装 `openssh-server`，使用 Debian 软件包的默认行为 | 同上。未额外强制启用或禁用服务，也没有自定义 root 登录或密码认证策略 |
 
@@ -51,7 +51,7 @@ sudo sshd -T | grep -E '^(passwordauthentication|permitrootlogin) '
 在 [Build sheng Debian](https://github.com/0honus0/sheng-deb/actions/workflows/build.yml) 选择维护分支 `main`，点击 Run workflow。
 
 - `version` 留空取上游默认分支，也可以填写该仓库的提交号、分支或标签。实际解析的 Debian 和内核提交写入本次临时分支的 versions.toml 和 build.json。历史 Debian 提交引用的内核分支仍会移动，保留 sheng-build-manifest 以核对实际版本。
-- 勾选 `check_only` 会检查源码、补丁、派发和清理流程，跳过制镜。未勾选时生成 Trixie 中文 KDE 镜像，根分区标签为 debian，使用自编 ARM64 内核。需在仓库中设置 ROOTFS_PASSWORD 和 ARTIFACT_PASSWORD。根镜像与固件包加密上传，内核与 ESP 产物单独提供。
+- 勾选 `check_only` 会检查源码、补丁、派发和清理流程，跳过制镜。未勾选时生成 Trixie 中文 KDE 镜像，根分区标签为 debian，使用自编 ARM64 内核。根镜像与固件包加密上传，需要设置 `ARTIFACT_PASSWORD`。系统密码可通过 `ROOTFS_PASSWORD` 设置。若沿用公开默认值，首次联网前请修改普通用户和 root 两个账户的密码。
 - 第一个任务准备源码并触发 [Sheng Debian worker](https://github.com/0honus0/sheng-deb/actions/workflows/rootfs.yml)。请在第二个任务查看编译结果和下载产物。成功后清理任务按分支名称和提交号删除本次 build/运行号-尝试号 分支。失败或取消时保留临时分支，便于检查。临时分支公开可见，补丁和源码中不要存放凭据。
 
 临时分支的根目录放上游源码，`.github/` 来自本仓库。维护文件仅在临时分支中放入 `downstream/`，避免两边的 `patches/` 相互覆盖。GitHub 的工作流令牌不能在临时分支发布变更后的工作流。上游制镜步骤变化需要单独审查并移入本仓库的 rootfs.yml。构建清单里的 upstream_workflow 是上游工作流的 Git blob ID，可与已审核版本对照。手动指定版本时只选可信源码。
@@ -59,6 +59,8 @@ sudo sshd -T | grep -E '^(passwordauthentication|permitrootlogin) '
 rootfs 补丁在提交临时分支前应用，kernel 补丁在执行任务拉取内核后应用。用户态软件包当前沿用上游下载流程，userspace、packages 和 overlay 目录不会自动装入镜像。外部软件包和 Debian 软件源仍按构建时的可用版本下载。
 
 ## 导出内核和设备树
+
+下载 `debian-esp` 产物，将 `EFI/Debian/Image` 与 `EFI/Debian/sm8550-xiaomi-sheng.dtb` 分别传给 [sheng-boot](https://github.com/0honus0/sheng-boot) 的 `--linux-image` 和 `--dtb`。前者是未压缩的 ARM64 Linux 内核，后者描述平板硬件。把两者打包进引导镜像后，kShimC 可以直接加载 Debian，按分区标签找到根文件系统。只替换 ESP 上的文件不会更新 kShimC 内嵌的内核。
 
 在 Linux 上使用 Bash、dpkg、gzip、coreutils 和 device-tree-compiler。输入是可信的 arm64 内核包，例如原工作流自编内核的 `kernel-custom-deb` 产物。无需安装包或使用 sudo。在仓库根目录运行，第二个参数指定一个尚不存在的本地目录。
 
