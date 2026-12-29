@@ -25,6 +25,18 @@ for change in first second; do
     echo "$change.patch" >> patches/sample/series
 done
 git -C upstream -c user.name=test -c user.email=test@example.org commit -qm newer
+# Local preparation follows the upstream default and accepts a one-off override.
+cp versions.toml resolved.toml
+sed -i '/^commit =/d' versions.toml
+mkdir -p patches/current
+: > patches/current/series
+sed -i 's/patches = "sample"/patches = "current"/' versions.toml
+scripts/prepare-source.py sample --out latest
+test "$(git -C latest rev-parse HEAD)" = "$(git -C upstream rev-parse HEAD)"
+scripts/prepare-source.py sample --ref "$sha" --out explicit
+test "$(git -C explicit rev-parse HEAD)" = "$sha"
+if scripts/prepare-source.py sample --ref=--all --check; then exit 1; fi
+mv resolved.toml versions.toml
 scripts/prepare-source.py sample --check
 scripts/prepare-source.py sample --out 'source tree' -- sh -ec 'grep -qx second value && cp value result'
 grep -qx second 'source tree/result'

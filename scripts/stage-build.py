@@ -11,10 +11,9 @@ import tempfile
 import tomllib
 from urllib.parse import quote
 
-import yaml
-
 ROOT = Path(__file__).resolve().parents[1]
-read_series = runpy.run_path(str(ROOT / "scripts/prepare-source.py"))["read_series"]
+source = runpy.run_path(str(ROOT / "scripts/prepare-source.py"))
+read_series = source["read_series"]
 
 
 def git(*args, data=None):
@@ -41,24 +40,17 @@ def stage(ref, branch):
         raise ValueError("expected build/RUN_ID-ATTEMPT")
     parent = git("rev-parse", "HEAD")
     repo = "ianchb/debian-sheng"
-    sha = resolve(repo, ref.strip() or "master")
+    specs = tomllib.loads((ROOT / "versions.toml").read_text())
+    sha = resolve(repo, ref.strip() or specs["rootfs"]["ref"])
     git("fetch", "--no-tags", f"https://github.com/{repo}.git", sha)
     git("read-tree", sha)
     for patch in read_series(ROOT / "patches/rootfs"):
         git("apply", "--cached", "--", str(patch))
     # Read defaults as data only. Never install upstream workflow code in the fork.
     path = ".github/workflows/rootfs.yml"
-    workflow = yaml.load(git("show", ":" + path), Loader=yaml.BaseLoader)
-    inputs = workflow["on"]["workflow_dispatch"]["inputs"]
-    kernel_repo = inputs["kernel_repo"]["default"].removesuffix(".git")
-    if kernel_repo != "https://github.com/ianchb/sm8550-mainline":
-        raise ValueError("review the new kernel repository before using it")
-    kernel_ref = inputs["kernel_branch"]["default"]
+    kernel_ref = source["kernel_defaults"](git("show", ":" + path), specs["kernel"]["url"])
     kernel = resolve("ianchb/sm8550-mainline", kernel_ref)
-    config = inputs["kernel_config"]["default"]
-    if config != "sm8550.config":
-        raise ValueError("review the new kernel config path before using it")
-    git("show", ":" + config)
+    git("show", ":sm8550.config")
     plan = dict(branch=branch, maintenance=parent, rootfs=sha,
                 kernel_branch=kernel_ref, kernel=kernel,
                 upstream_workflow=git("rev-parse", ":" + path))
@@ -68,8 +60,10 @@ def stage(ref, branch):
     git("rm", "-qr", "--cached", "--", "downstream/.github")
     pins = (ROOT / "versions.toml").read_text()
     for component, commit in (("rootfs", sha), ("kernel", kernel)):
-        old = tomllib.loads(pins)[component]["commit"]
-        pins = pins.replace(f'commit = "{old}"', f'commit = "{commit}"')
+        header = f"[{component}]"
+        pins = pins.replace(header, f'{header}\ncommit = "{commit}"', 1)
+        if tomllib.loads(pins)[component]["commit"] != commit:
+            raise ValueError("cannot record resolved source")
     add_file("downstream/versions.toml", pins)
     add_file("downstream/build.json", json.dumps(plan, indent=2) + "\n")
     tree = git("write-tree")

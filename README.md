@@ -1,6 +1,14 @@
 # sheng Debian 增量维护
 
-`main` 是唯一长期分支，维护小米平板 6S Pro（sheng）的构建流程、补丁和工具。上游 [ianchb/debian-sheng](https://github.com/ianchb/debian-sheng) 的源码只在构建时拉取。本地工具读取 `versions.toml`，Actions 每次单独解析上游版本。每项功能单独提交，记录适用版本和验证办法。上游提供等效修复后，先验证再删除对应改动。
+`main` 只维护小米平板 6S Pro（sheng）的构建流程、补丁、工具与测试。上游源码在构建时临时获取。本地工具和 Actions 默认随上游更新，`versions.toml` 记录来源和选取规则。每次记录实际使用的提交，只对该次构建生效。遇到冲突停止构建，核对上游是否已修复后再更新或移除补丁。
+
+| 上游 | 跟随方式 |
+| --- | --- |
+| [ianchb/debian-sheng](https://github.com/ianchb/debian-sheng) | 默认分支最新提交。Actions 的 `version` 可临时指定其他版本 |
+| [ianchb/sm8550-mainline](https://github.com/ianchb/sm8550-mainline) | 读取本次 Debian 上游 `rootfs.yml` 推荐的内核分支，再取该分支最新提交 |
+| [ianchb/xiaomi-pen-status](https://github.com/ianchb/xiaomi-pen-status) | 独立工具读取默认分支。整机制镜中的托盘程序仍走原制镜流程 |
+
+Debian 使用分区标签定位根目录，无需 macOS 安装种子。使用 [sheng-boot](https://github.com/0honus0/sheng-boot) 直接引导时，升级内核需同步更新引导内的 Image、DTB 与根分区的内核模块。
 
 | 目录 | 用途 |
 | --- | --- |
@@ -18,7 +26,7 @@
 
 在 [Build sheng Debian](https://github.com/0honus0/sheng-deb/actions/workflows/build.yml) 选择维护分支 `main`，点击 Run workflow。
 
-- `version` 留空时取 ianchb/debian-sheng 的 master。也可以填写该仓库的提交号、分支或标签。内核分支读取所选版本 rootfs.yml 的 kernel_branch 默认值。两者各自解析为完整提交号，写入本次临时分支的 versions.toml 和 build.json。历史 Debian 提交引用的内核分支仍会移动，保留 sheng-build-manifest 以核对实际版本。
+- `version` 留空取上游默认分支，也可以填写该仓库的提交号、分支或标签。实际解析的 Debian 和内核提交写入本次临时分支的 versions.toml 和 build.json。历史 Debian 提交引用的内核分支仍会移动，保留 sheng-build-manifest 以核对实际版本。
 - 勾选 `check_only` 会检查源码、补丁、派发和清理流程，跳过制镜。未勾选时生成 Trixie 中文 KDE 镜像，根分区标签为 debian，使用自编 ARM64 内核。需在仓库中设置 ROOTFS_PASSWORD 和 ARTIFACT_PASSWORD。根镜像与固件包加密上传，内核与 ESP 产物单独提供。
 - 第一个任务准备源码并触发 [Sheng Debian worker](https://github.com/0honus0/sheng-deb/actions/workflows/rootfs.yml)。请在第二个任务查看编译结果和下载产物。成功后清理任务按分支名称和提交号删除本次 build/运行号-尝试号 分支。失败或取消时保留临时分支，便于检查。临时分支公开可见，补丁和源码中不要存放凭据。
 
@@ -42,7 +50,7 @@ cat debian-esp/kernel-version.txt
 
 ## 按版本取源码和编译
 
-需要 Git 和 Python 3.11 以上版本。以下命令在仓库根目录执行。每个组件从 versions.toml 读取仓库地址、完整提交号和补丁目录。首次导入的三个 series 留空，方便先验证原版。
+需要 Git 和 Python 3.11 以上版本。自动读取内核分支还需要 PyYAML（Debian 的 `python3-yaml`）。以下命令在仓库根目录执行。要单次指定分支、标签或提交，可给脚本加 `--ref`，例如 `./scripts/prepare-source.py rootfs --ref master --check`。并行或分步构建时请核对实际采用的上游提交，上游可能在两次调用之间变化。
 
 ```bash
 ./tests/prepare-source.sh
@@ -72,7 +80,7 @@ make -C "$work/linux" ARCH=arm64 LLVM=1 -j"$(nproc)" Image.gz dtbs modules
 
 ## 新增补丁和升级
 
-1. 在固定版本源码上修改，每项修复单独提交。用 `git format-patch -1 --stdout` 导出到对应目录，按依赖顺序将文件名逐行写入 series。补丁文件放在 series 同级，支持空行及 # 注释。
-2. 用 `./scripts/prepare-source.py 组件名 --check` 在临时目录试应用。升级时只改目标组件的 commit，逐项核对冲突和上游已合入的修复。检查通过后仍需编译、安装测试和硬件回归。
+1. 在最新上游源码上修改，每项修复单独提交。用 `git format-patch -1 --stdout` 导出到对应目录，按依赖顺序将文件名逐行写入 series。补丁文件放在 series 同级，支持空行及 # 注释。
+2. 用 `./scripts/prepare-source.py 组件名 --check` 在临时目录试应用。逐项核对冲突和上游已合入的修复。检查通过后仍需编译、安装测试和硬件回归。
 3. 用 `--out 新目录` 保留准备好的源码，工具拒绝覆盖现有目录。补丁用 git apply --index 顺序应用，HEAD 保持上游提交。可用 `git diff --cached` 审阅。若继续开发，先在临时源码中单独提交已暂存的补丁，避免导出新补丁时混入旧改动。
 4. 可在 `--` 后追加编译命令。准备失败不会执行命令，编译失败会保留源码供排查。只运行可信来源的构建脚本。

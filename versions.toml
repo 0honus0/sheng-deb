@@ -1,14 +1,14 @@
 [rootfs]
 url = "https://github.com/ianchb/debian-sheng.git"
-commit = "a93aaa1eff77a2bf0552b8dafaa35c1e0880317f"
+ref = "HEAD"
 patches = "rootfs"
 
 [kernel]
 url = "https://github.com/ianchb/sm8550-mainline.git"
-commit = "a4af4a31d50bdb6f5e4beda17bf9ff16ab714c73"
+follow = "rootfs"
 patches = "kernel"
 
 [xiaomi-pen-status]
 url = "https://github.com/ianchb/xiaomi-pen-status.git"
-commit = "fcf349109d2e69aedf7170479cc38b102ba1d4c0" # v0.2.3
+ref = "HEAD"
 patches = "userspace/xiaomi-pen-status"

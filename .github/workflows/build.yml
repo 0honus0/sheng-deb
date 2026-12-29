@@ -1,10 +1,10 @@
 name: Build sheng Debian
-run-name: Debian · ${{ inputs.version || 'master' }} · ${{ inputs.check_only && 'check' || 'image' }}
+run-name: Debian · ${{ inputs.version || 'HEAD' }} · ${{ inputs.check_only && 'check' || 'image' }}
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "ianchb/debian-sheng branch, tag or commit (blank = latest master)"
+        description: "ianchb/debian-sheng branch, tag or commit (blank = latest upstream default)"
         type: string
         required: false
       check_only:
@@ -33,6 +33,7 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           sudo apt-get update -qq
           sudo apt-get install -y python3-yaml
+          bash tests/prepare-source.sh
           /usr/bin/python3 scripts/stage-build.py --branch "$BRANCH" --ref="$VERSION"
       - name: Push temporary branch and dispatch the image workflow
         env:
