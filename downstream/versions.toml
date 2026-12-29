@@ -5,7 +5,7 @@ patches = "rootfs"
 
 [kernel]
 url = "https://github.com/ianchb/sm8550-mainline.git"
-commit = "a4af4a31d50bdb6f5e4beda17bf9ff16ab714c73" # sheng-7.3.4
+commit = "a4af4a31d50bdb6f5e4beda17bf9ff16ab714c73"
 patches = "kernel"
 
 [xiaomi-pen-status]

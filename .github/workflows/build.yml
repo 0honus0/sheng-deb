@@ -1,0 +1,48 @@
+name: Build sheng Debian
+run-name: Debian · ${{ inputs.version || 'master' }} · ${{ inputs.check_only && 'check' || 'image' }}
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "ianchb/debian-sheng branch, tag or commit (blank = latest master)"
+        type: string
+        required: false
+      check_only:
+        description: "Verify sources, patches and temporary branch without building an image"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+  actions: write
+jobs:
+  prepare:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    env:
+      BRANCH: build/${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve Debian and its selected kernel
+        id: stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-yaml
+          /usr/bin/python3 downstream/scripts/stage-build.py --branch "$BRANCH" --ref="$VERSION"
+      - name: Push temporary branch and dispatch the image workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.stage.outputs.commit }}
+          CHECK: ${{ inputs.check_only }}
+        run: |
+          set -euo pipefail
+          git push --force-with-lease="refs/heads/$BRANCH:" origin "$COMMIT:refs/heads/$BRANCH"
+          gh workflow run rootfs.yml --ref "$BRANCH" -f check_only="$CHECK" \
+            -f distro_suite=trixie -f desktop='KDE Plasma' -f language=zh_CN.UTF-8 \
+            -f boot_mode=custom -f custom_partition=debian -f kernel_source=custom_build
+          echo "[Follow the worker]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/rootfs.yml?query=branch%3A$BRANCH)" >> "$GITHUB_STEP_SUMMARY"

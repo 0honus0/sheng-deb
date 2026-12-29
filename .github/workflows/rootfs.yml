@@ -2,11 +2,17 @@
 # 🐧 Build RootFS for Xiaomi Pad 6s Pro (Sheng)
 # ============================================================================
 
-name: Build RootFS
+name: Sheng Debian worker
+run-name: Sheng · ${{ github.ref_name }} · ${{ inputs.check_only && 'check' || 'image' }}
+permissions:
+  contents: read
 
 on:
   workflow_dispatch:
     inputs:
+      check_only:
+        type: boolean
+        default: false
       distro_suite:
         description: 'Debian Version'
         type: choice
@@ -95,24 +101,6 @@ on:
           - 'custom_build'
         default: 'prebuilt'
 
-      kernel_repo:
-        description: 'Kernel Repo URL (required when kernel_source=custom_build)'
-        type: string
-        required: false
-        default: 'https://github.com/ianchb/sm8550-mainline'
-
-      kernel_branch:
-        description: 'Kernel Branch (required when kernel_source=custom_build)'
-        type: string
-        required: false
-        default: 'sheng-7.3.4'
-
-      kernel_config:
-        description: 'Kernel Config (required when kernel_source=custom_build)'
-        type: string
-        required: false
-        default: 'sm8550.config'
-
       firmware_repo:
         description: 'Firmware Repo URL'
         type: string
@@ -130,10 +118,43 @@ on:
 # ============================================================================
 
 jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify temporary source manifest
+        run: |
+          python3 - <<'PY'
+          import json, os, re, tomllib
+          from pathlib import Path
+          manifest = json.loads(Path('downstream/build.json').read_text())
+          pins = tomllib.loads(Path('downstream/versions.toml').read_text())
+          branch = os.environ['GITHUB_REF_NAME']
+          if not re.fullmatch(r'build/[0-9]+-[0-9]+', branch) or manifest['branch'] != branch:
+              raise SystemExit('Launch via Build sheng Debian on the default branch')
+          for component in ('rootfs', 'kernel'):
+              if pins[component]['commit'] != manifest[component]:
+                  raise SystemExit('Source pin mismatch: ' + component)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              print('```json', json.dumps(manifest, indent=2), '```', sep='\n', file=summary)
+          PY
+      - name: Check kernel patch series without compiling
+        if: inputs.check_only
+        run: python3 downstream/scripts/prepare-source.py kernel --check
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sheng-build-manifest
+          path: downstream/build.json
+          if-no-files-found: error
+
   # ==========================================================================
   # Kernel (conditional on custom_build)
   # ==========================================================================
   build-kernel:
+    needs: validate
+    if: ${{ !inputs.check_only }}
     name: "Build Kernel"
     runs-on: ubuntu-24.04-arm
 
@@ -164,20 +185,15 @@ jobs:
         uses: actions/cache@v6
         with:
           path: /home/runner/.ccache
-          key: ccache-kernel-${{ inputs.kernel_branch }}-${{ inputs.kernel_config }}-${{ hashFiles(inputs.kernel_config) }}
+          key: ccache-kernel-sheng-sm8550-${{ hashFiles('sm8550.config', 'downstream/versions.toml', 'downstream/patches/kernel/**') }}
           restore-keys: |
-            ccache-kernel-${{ inputs.kernel_branch }}-${{ inputs.kernel_config }}-
-            ccache-kernel-${{ inputs.kernel_branch }}-
+            ccache-kernel-sheng-sm8550-
             ccache-kernel-
 
       - name: "Clone Kernel Repo"
         if: ${{ inputs.kernel_source == 'custom_build' }}
         run: |
-          git clone "${{ inputs.kernel_repo }}" \
-            --branch "${{ inputs.kernel_branch }}" \
-            --depth 1 \
-            linux
-          echo "✓ Kernel repo cloned"
+          python3 downstream/scripts/prepare-source.py kernel --out linux
 
       - name: "Build Kernel"
         id: build
@@ -194,7 +210,7 @@ jobs:
           export READELF="llvm-readelf"
           export STRIP="llvm-strip"
 
-          cp "${{ github.workspace }}/${{ inputs.kernel_config }}" linux/.config
+          cp "${{ github.workspace }}/sm8550.config" linux/.config
           cd linux
 
           make -j$(nproc) ARCH=arm64 LLVM=1
@@ -242,6 +258,18 @@ jobs:
           dpkg-deb --build --root-owner-group linux-xiaomi-sheng
           echo "✓ linux-xiaomi-sheng.deb packaged"
 
+      - name: Export ESP files from the matching kernel package
+        if: inputs.kernel_source == 'custom_build'
+        run: |
+          sudo apt-get install -y device-tree-compiler
+          downstream/scripts/export-esp.sh linux-xiaomi-sheng.deb debian-esp
+      - uses: actions/upload-artifact@v7
+        if: inputs.kernel_source == 'custom_build'
+        with:
+          name: debian-esp
+          path: debian-esp/
+          if-no-files-found: error
+
       - name: "Upload Kernel Package"
         if: ${{ inputs.kernel_source == 'custom_build' }}
         uses: actions/upload-artifact@v7
@@ -264,6 +292,8 @@ jobs:
   # fastrpc — Qualcomm FastRPC userspace + adsprpcd-sensorspd.service
   # ==========================================================================
   build-fastrpc:
+    needs: validate
+    if: ${{ !inputs.check_only }}
     name: "Build fastrpc"
     runs-on: ubuntu-24.04-arm
 
@@ -337,6 +367,8 @@ jobs:
   # libssc — Qualcomm Sensor Core userspace library
   # ==========================================================================
   build-libssc:
+    needs: validate
+    if: ${{ !inputs.check_only }}
     name: "Build libssc"
     runs-on: ubuntu-24.04-arm
 
@@ -493,6 +525,8 @@ jobs:
   # sheng-sensors — proprietary sensor configuration files
   # ==========================================================================
   build-sheng-sensors:
+    needs: validate
+    if: ${{ !inputs.check_only }}
     name: "Build sheng-sensors"
     runs-on: ubuntu-24.04-arm
 
@@ -560,6 +594,8 @@ jobs:
   # sheng-devauth — keyboard authentication daemon
   # ==========================================================================
   build-sheng-devauth:
+    needs: validate
+    if: ${{ !inputs.check_only }}
     name: "Build sheng-devauth"
     runs-on: ubuntu-24.04-arm
 
@@ -657,9 +693,7 @@ jobs:
         env:
           ROOTFS_PASSWORD: ${{ secrets.ROOTFS_PASSWORD }}
         run: |
-          if [[ -z "$ROOTFS_PASSWORD" ]]; then
-            echo "::warning::ROOTFS_PASSWORD is not set; the image will use the default password 'password'."
-          fi
+          : "${ROOTFS_PASSWORD:?Set ROOTFS_PASSWORD}"
           if [[ "${{ inputs.boot_mode }}" == "custom" ]]; then
             if [[ "${{ inputs.kernel_source }}" != "custom_build" ]]; then
               echo "Error: Custom partition requires custom_build kernel"
@@ -712,7 +746,7 @@ jobs:
       - name: "Install Build Tools"
         run: |
           sudo apt-get update
-          sudo apt-get install -y debootstrap git curl
+          sudo apt-get install -y debootstrap git curl 7zip
           echo "✓ Build tools installed"
 
       # ----------------------------------------------------------------
@@ -810,11 +844,16 @@ jobs:
           dpkg-deb --build --root-owner-group firmware-xiaomi-sheng
           echo "✓ firmware-xiaomi-sheng.deb packaged"
 
+      - name: Protect firmware-xiaomi-sheng.deb before upload
+        env:
+          ARTIFACT_PASSWORD: ${{ secrets.ARTIFACT_PASSWORD }}
+        run: downstream/scripts/encrypt-artifact.sh firmware-xiaomi-sheng.deb firmware.7z
+
       - name: "Upload firmware-xiaomi-sheng"
         uses: actions/upload-artifact@v7
         with:
           name: firmware-xiaomi-sheng-deb
-          path: firmware-xiaomi-sheng.deb
+          path: firmware.7z
           retention-days: 3
           if-no-files-found: error
 
@@ -1103,11 +1142,7 @@ jobs:
         env:
           ROOTFS_PASSWORD: ${{ secrets.ROOTFS_PASSWORD }}
         run: |
-          if [[ -z "$ROOTFS_PASSWORD" ]]; then
-            ROOTFS_PASSWORD="password"
-          else
-            echo "::add-mask::$ROOTFS_PASSWORD"
-          fi
+          : "${ROOTFS_PASSWORD:?Set ROOTFS_PASSWORD}"
           printf '%s:%s\n' "${{ inputs.username }}" "$ROOTFS_PASSWORD" | \
             sudo chroot "$ROOTFS_MOUNT" chpasswd
           printf 'root:%s\n' "$ROOTFS_PASSWORD" | \
@@ -1277,11 +1312,16 @@ jobs:
       # Upload Final Artifacts
       # ----------------------------------------------------------------
 
+      - name: Protect rootfs.img before upload
+        env:
+          ARTIFACT_PASSWORD: ${{ secrets.ARTIFACT_PASSWORD }}
+        run: downstream/scripts/encrypt-artifact.sh rootfs.img debian-rootfs.7z
+
       - name: "Upload RootFS Image"
         uses: actions/upload-artifact@v7
         with:
           name: rootfs-${{ inputs.distro_suite }}-${{ inputs.desktop }}-${{ steps.partition.outputs.label }}
-          path: rootfs.img
+          path: debian-rootfs.7z
           retention-days: 14
           if-no-files-found: error
           compression-level: 1
