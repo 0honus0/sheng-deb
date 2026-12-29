@@ -1,0 +1,62 @@
+name: Mutter touch fix
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    container: debian:trixie
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch the current Debian source and apply the upstream touch fix
+        id: prepare
+        shell: bash
+        run: |
+          sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources
+          apt-get update
+          apt-get install -y --no-install-recommends dpkg-dev patch
+          mkdir work
+          cd work
+          apt-get source mutter
+          cd mutter-*/
+          if bash ../../packages/mutter/apply.sh; then
+            echo "build=yes" >> "$GITHUB_OUTPUT"
+          else
+            code=$?
+            if [[ $code != 10 ]]; then exit "$code"; fi
+            echo "Debian already includes the upstream fix. Use the distribution packages." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Build the four desktop runtime packages
+        if: steps.prepare.outputs.build == 'yes'
+        shell: bash
+        env:
+          DEB_BUILD_OPTIONS: nocheck
+        run: |
+          apt-get install -y --no-install-recommends build-essential devscripts
+          apt-get build-dep -y --no-install-recommends mutter
+          cd work/mutter-*/
+          version=$(dpkg-parsechangelog -S Version)
+          packages=(libmutter-16-0 gir1.2-mutter-16 mutter-common mutter-common-bin)
+          mkdir ../../original ../../patched
+          (cd ../../original && apt-get download "${packages[@]}")
+          DEBFULLNAME='sheng-deb' DEBEMAIL='noreply@localhost' \
+            dch --newversion "${version}+sheng1" --distribution trixie 'Backport GNOME Mutter !4914 for touch after Quick Settings.'
+          dpkg-buildpackage -us -uc -b
+          for pkg in "${packages[@]}"; do
+            cp "../${pkg}_"*.deb ../../patched/
+          done
+          echo "Debian ${version} with Mutter !4914 on arm64" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: steps.prepare.outputs.build == 'yes'
+        with:
+          name: mutter-touch-arm64
+          path: |
+            original/*.deb
+            patched/*.deb
+          if-no-files-found: error
+          retention-days: 7

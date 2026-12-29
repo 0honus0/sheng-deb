@@ -1,0 +1,13 @@
+Description: Drop an undelivered touch sequence on leave (GNOME Mutter #4442)
+Origin: upstream, https://gitlab.gnome.org/GNOME/mutter/-/merge_requests/4914
+Bug: https://gitlab.gnome.org/GNOME/mutter/-/issues/4442
+--- a/src/wayland/meta-wayland-touch.c
++++ b/src/wayland/meta-wayland-touch.c
+@@ -261,5 +261,6 @@
+   if ((event_type == CLUTTER_TOUCH_UPDATE ||
+-       event_type == CLUTTER_TOUCH_END) &&
++       event_type == CLUTTER_TOUCH_END ||
++       event_type == CLUTTER_LEAVE) &&
+       !touch_info->begin_delivered)
+     {
+       g_hash_table_remove (touch->touches, sequence);
