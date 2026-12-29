@@ -20,7 +20,29 @@ Debian 使用分区标签定位根目录，无需 macOS 安装种子。使用 [s
 | scripts/ | 独立工具，优先复用现有构建产物 |
 | tests/ | 不需要平板的回归测试 |
 
-个人账户、自动登录、SSH 和软件包锁定留在部署端。引导器和固件交接问题在各自项目处理。
+## 账户、密码和 SSH
+
+以下是从 [Build sheng Debian](.github/workflows/build.yml) 派发到 [rootfs.yml](.github/workflows/rootfs.yml) 的新镜像默认值。更新内核不会重建账户，也不会改变已安装系统的密码。
+
+| 设置 | [ianchb 上游](https://github.com/ianchb/debian-sheng/blob/HEAD/.github/workflows/rootfs.yml) | 本仓库当前制镜 |
+| --- | --- | --- |
+| 桌面用户 | `username`，有 sudo 权限 | 同上。派发工作流没有覆盖 worker 的用户名 |
+| 密码 | 普通用户和 root 共用 `ROOTFS_PASSWORD`，没设置时回退到公开值 `password` | 两个账户同样取 `ROOTFS_PASSWORD`。缺少这个 Actions Secret 时制镜停止，无公开备用密码 |
+| 桌面登录 | 默认自动登录 | 中文 KDE Plasma，SDDM 自动登录。锁屏解锁和 sudo 仍可能要求输入密码 |
+| SSH | 安装 `openssh-server`，使用 Debian 软件包的默认行为 | 同上。未额外强制启用或禁用服务，也没有自定义 root 登录或密码认证策略 |
+
+Debian 13 的 OpenSSH 软件包在全新安装时通常会启用 `ssh.service`。镜像流程未单独验证启动后的监听状态。部署时使用普通用户，首次联网前设置私有密码。进入系统后可运行以下命令确认实际配置。
+
+```sh
+id -un
+systemctl is-enabled ssh.service
+systemctl is-active ssh.service
+sudo sshd -T | grep -E '^(passwordauthentication|permitrootlogin) '
+```
+
+旧版构建 52267904738 单独设置了用户 `honus`、密码登录、禁用 root 远程登录并显式启用 SSH。该版本的平板实测可用普通账户登录。现有安装沿用本机密码。仓库的 Actions Secret 无法从 GitHub 页面读回，修改它只影响以后的制镜。`ARTIFACT_PASSWORD` 用于压缩包，和系统登录密码的用途不同。Debian 无需 macOS 安装种子。
+
+引导器和固件交接问题在各自项目处理。
 
 ## 手动构建
 
