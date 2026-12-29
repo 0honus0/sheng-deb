@@ -2,6 +2,7 @@
 
 | 时间（北京时间） | 变更项 | 提交 |
 | --- | --- | --- |
+| 2026-12-29 19:09 | 默认制镜改为中文 GNOME 单桌面，GDM 自动登录 `honus`，缩放 200%。预装并启用与 Shell 兼容的 GJS OSK，支持顶栏开关和拖动。 | [`764570c`](https://github.com/0honus0/sheng-deb/commit/764570c1a6965c9c3a6eee1ff2ccdc1029b26d30) |
 | 2026-12-29 18:40 | 原版 qbootctl 标记当前槽前等待两条 boot 分区链接和 udev 队列就绪，完成后只读复核实际标志。避免分区重扫时找不到 boot_a。 | [`62617b5`](https://github.com/0honus0/sheng-deb/commit/62617b5de38594009f03a25890ba1f4ac78da536) |
 | 2026-12-29 08:40 | 默认使用中文 KDE、独立 `debian` 根分区和自编内核。导出同一内核包的 `Image` 和设备树 DTB，供 sheng-boot 打包，让 kShimC 直接启动 Debian，绕过 macOS UEFI。 | [`f5883e4`](https://github.com/0honus0/sheng-deb/commit/f5883e4771de639cc1db4c8ecb720672b96ad781) |
 | 2026-12-29 08:40 | 根镜像和固件包使用 `ARTIFACT_PASSWORD` 加密。 | [`f5883e4`](https://github.com/0honus0/sheng-deb/commit/f5883e4771de639cc1db4c8ecb720672b96ad781) |

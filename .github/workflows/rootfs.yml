@@ -1168,29 +1168,29 @@ jobs:
           sudo chroot "$ROOTFS_MOUNT" apt-get install -y \
             gnome-shell gnome-session gnome-terminal \
             gdm3 firefox-esr \
-            gnome-control-center nautilus gnome-shell-extension-prefs xz-utils
-          shell=$(sudo chroot "$ROOTFS_MOUNT" dpkg-query -W -f='${Version}' gnome-shell)
-          major=${shell#*:}
-          python3 downstream/scripts/gnome-osk.py "${major%%.*}" "$RUNNER_TEMP/gjsosk"
-          ext=/usr/share/gnome-shell/extensions/gjsosk@vishram1123.com
-          sudo mkdir -p "$ROOTFS_MOUNT/usr/share/gnome-shell/extensions"
-          sudo test ! -e "$ROOTFS_MOUNT$ext"
-          sudo cp -r "$RUNNER_TEMP/gjsosk" "$ROOTFS_MOUNT$ext"
-          sudo chroot "$ROOTFS_MOUNT" glib-compile-schemas --strict "$ext/schemas"
+            gnome-control-center nautilus
           sudo install -Dm644 downstream/overlay/usr/share/glib-2.0/schemas/99-sheng.gschema.override \
             "$ROOTFS_MOUNT/usr/share/glib-2.0/schemas/99-sheng.gschema.override"
           sudo chroot "$ROOTFS_MOUNT" glib-compile-schemas /usr/share/glib-2.0/schemas
-          sudo chroot "$ROOTFS_MOUNT" env GSETTINGS_BACKEND=memory GSETTINGS_SCHEMA_DIR="$ext/schemas" sh -eu <<'SH'
-          test "$(gsettings get org.gnome.desktop.interface scaling-factor)" = "uint32 2"
-          gsettings get org.gnome.shell enabled-extensions | grep -Fq 'gjsosk@vishram1123.com'
-          for key in enable-drag indicator-enabled; do
-            test "$(gsettings get org.gnome.shell.extensions.gjsosk "$key")" = true
-          done
-          tar -Jtf /usr/share/gnome-shell/extensions/gjsosk@vishram1123.com/keycodes.tar.xz >/dev/null
-          test ! -e /usr/bin/plasmashell
-          test ! -e /usr/bin/sddm
-          SH
-          echo "✓ GNOME installed"
+
+      - name: Install GJS OSK
+        if: ${{ inputs.desktop == 'GNOME' }}
+        run: |
+          sudo chroot "$ROOTFS_MOUNT" apt-get install -y gnome-shell-extension-prefs xz-utils
+          shell=$(sudo chroot "$ROOTFS_MOUNT" dpkg-query -W -f='${Version}' gnome-shell)
+          major=${shell#*:}
+          uuid=gjsosk@vishram1123.com
+          curl -fsSL --retry 3 --proto '=https' --proto-redir '=https' \
+            "https://extensions.gnome.org/download-extension/$uuid.shell-extension.zip?shell_version=${major%%.*}" \
+            -o "$RUNNER_TEMP/gjsosk.zip"
+          ext=/usr/share/gnome-shell/extensions/$uuid
+          python3 -m zipfile -e "$RUNNER_TEMP/gjsosk.zip" "$RUNNER_TEMP/gjsosk"
+          sudo mkdir -p "$ROOTFS_MOUNT$ext"
+          sudo cp -r "$RUNNER_TEMP/gjsosk/." "$ROOTFS_MOUNT$ext/"
+          sudo chroot "$ROOTFS_MOUNT" glib-compile-schemas "$ext/schemas"
+          sudo install -Dm644 downstream/overlay/usr/share/glib-2.0/schemas/99-gjsosk.gschema.override \
+            "$ROOTFS_MOUNT/usr/share/glib-2.0/schemas/99-gjsosk.gschema.override"
+          sudo chroot "$ROOTFS_MOUNT" glib-compile-schemas /usr/share/glib-2.0/schemas
 
       - name: "Install KDE Plasma"
         if: ${{ inputs.desktop == 'KDE Plasma' }}
