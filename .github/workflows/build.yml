@@ -33,7 +33,7 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           sudo apt-get update -qq
           sudo apt-get install -y python3-yaml
-          /usr/bin/python3 downstream/scripts/stage-build.py --branch "$BRANCH" --ref="$VERSION"
+          /usr/bin/python3 scripts/stage-build.py --branch "$BRANCH" --ref="$VERSION"
       - name: Push temporary branch and dispatch the image workflow
         env:
           GH_TOKEN: ${{ github.token }}

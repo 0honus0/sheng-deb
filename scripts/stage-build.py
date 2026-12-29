@@ -62,7 +62,10 @@ def stage(ref, branch):
     plan = dict(branch=branch, maintenance=parent, rootfs=sha,
                 kernel_branch=kernel_ref, kernel=kernel,
                 upstream_workflow=git("rev-parse", ":" + path))
-    git("restore", "--source=HEAD", "--staged", "--", ".github", "downstream")
+    # Keep upstream patches/ and our own patches/ separate in the build tree.
+    git("restore", "--source=HEAD", "--staged", "--", ".github")
+    git("read-tree", "--prefix=downstream/", "HEAD")
+    git("rm", "-qr", "--cached", "--", "downstream/.github")
     pins = (ROOT / "versions.toml").read_text()
     for component, commit in (("rootfs", sha), ("kernel", kernel)):
         old = tomllib.loads(pins)[component]["commit"]
@@ -87,7 +90,7 @@ if __name__ == "__main__":
     parser.add_argument("--ref", default="")
     parser.add_argument("--branch", required=True)
     args = parser.parse_args()
-    os.chdir(ROOT.parent)
+    os.chdir(ROOT)
     with tempfile.TemporaryDirectory() as tmp:
         os.environ["GIT_INDEX_FILE"] = str(Path(tmp) / "index")
         stage(args.ref, args.branch)
