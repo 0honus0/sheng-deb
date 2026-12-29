@@ -44,6 +44,6 @@ jobs:
           set -euo pipefail
           git push --force-with-lease="refs/heads/$BRANCH:" origin "$COMMIT:refs/heads/$BRANCH"
           gh workflow run rootfs.yml --ref "$BRANCH" -f check_only="$CHECK" \
-            -f distro_suite=trixie -f desktop='KDE Plasma' -f language=zh_CN.UTF-8 \
+            -f distro_suite=trixie -f desktop=GNOME -f username=honus -f language=zh_CN.UTF-8 \
             -f boot_mode=custom -f custom_partition=debian -f kernel_source=custom_build
           echo "[Follow the worker]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/rootfs.yml?query=branch%3A$BRANCH)" >> "$GITHUB_STEP_SUMMARY"
