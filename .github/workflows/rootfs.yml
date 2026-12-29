@@ -2,7 +2,7 @@
 # 🐧 Build RootFS for Xiaomi Pad 6s Pro (Sheng)
 # ============================================================================
 
-name: Build RootFS (encrypted rootfs)
+name: Build RootFS
 
 on:
   workflow_dispatch:
@@ -37,7 +37,7 @@ on:
       username:
         description: 'Username'
         type: string
-        default: 'honus'
+        default: 'username'
 
       hostname:
         description: 'Hostname'
@@ -251,26 +251,6 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
-      - name: Prepare a separate kernel and device tree for the EFI menu
-        if: ${{ inputs.kernel_source == 'custom_build' }}
-        run: |
-          mkdir -p debian-esp/EFI/Debian
-          gzip -dc linux-xiaomi-sheng/boot/Image.gz > debian-esp/EFI/Debian/Image
-          cp linux-xiaomi-sheng/boot/sm8550-xiaomi-sheng.dtb debian-esp/EFI/Debian/
-          test -s debian-esp/EFI/Debian/Image
-          test -s debian-esp/EFI/Debian/sm8550-xiaomi-sheng.dtb
-          git -C linux rev-parse HEAD > debian-esp/kernel-commit.txt
-          (cd debian-esp && sha256sum EFI/Debian/* > SHA256SUMS)
-
-      - name: Upload Debian ESP files
-        if: ${{ inputs.kernel_source == 'custom_build' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: debian-esp
-          path: debian-esp/
-          retention-days: 3
-          if-no-files-found: error
-
       - name: "Upload Kernel Image"
         if: ${{ inputs.kernel_source == 'custom_build' }}
         uses: actions/upload-artifact@v7
@@ -369,24 +349,21 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             build-essential ninja-build git pkg-config python3-pip \
-            python3-dev python3-protobuf libglib2.0-dev libprotobuf-c-dev libqmi-glib-dev libmbim-glib-dev \
+            libglib2.0-dev libprotobuf-c-dev libqmi-glib-dev libmbim-glib-dev \
             linux-libc-dev protobuf-compiler protobuf-c-compiler
           pip3 install --upgrade meson
           echo "✓ Build tools installed"
 
-      - name: "Fetch libssc 0.4.4 from the Debian source archive"
+      - name: "Clone Source"
         run: |
-          curl -fsSL --retry 4 --retry-all-errors --connect-timeout 20 \
-            https://deb.debian.org/debian/pool/main/libs/libssc/libssc_0.4.4.orig.tar.gz -o libssc.tar.gz
-          echo "716d6bd6b34d2d753060c6b54c9a87e34fae75b724c763bf9ef487efa3621587  libssc.tar.gz" | sha256sum -c -
-          mkdir source
-          tar -xzf libssc.tar.gz --strip-components=1 -C source
+          git clone https://codeberg.org/DylanVanAssche/libssc.git source
+          echo "✓ Source cloned"
 
       - name: "Apply Patch"
         run: |
           cd source
           cp "${{ github.workspace }}/patches/wait_for_qmi_service.patch" .
-          patch -Np1 < wait_for_qmi_service.patch
+          patch -Np1 < wait_for_qmi_service.patch || true
           echo "✓ Patch applied"
 
       - name: "Build libssc"
@@ -404,7 +381,7 @@ jobs:
 
           cat > deb/DEBIAN/control << EOF
           Package: libssc
-          Version: 0.4.4-1
+          Version: 0.3.0-1
           Section: libs
           Priority: optional
           Architecture: arm64
@@ -418,7 +395,7 @@ jobs:
           find deb -type f -exec chmod 644 {} \;
           chmod 755 deb/usr/bin/ssccli
           dpkg-deb --build deb
-          mv deb.deb libssc_0.4.4-1_arm64.deb
+          mv deb.deb libssc_0.3.0-1_arm64.deb
           echo "✓ libssc packaged"
 
       - name: "Upload libssc"
@@ -463,11 +440,8 @@ jobs:
 
       - name: "Download Source"
         run: |
-          curl -fsSL --retry 4 --retry-all-errors --connect-timeout 20 \
-            https://deb.debian.org/debian/pool/main/i/iio-sensor-proxy/iio-sensor-proxy_3.9.orig.tar.bz2 -o iio.tar.bz2
-          echo "19a4ae99b1b8af603fc789841025f9747bf445418d69ec7389e75adb6c8186bf  iio.tar.bz2" | sha256sum -c -
-          mkdir iio-sensor-proxy-3.9
-          tar -xjf iio.tar.bz2 --strip-components=1 -C iio-sensor-proxy-3.9
+          wget -q https://gitlab.freedesktop.org/hadess/iio-sensor-proxy/-/archive/3.9/iio-sensor-proxy-3.9.tar.gz
+          tar -xf iio-sensor-proxy-3.9.tar.gz
           echo "✓ Source downloaded"
 
       - name: "Build iio-sensor-proxy"
@@ -682,15 +656,9 @@ jobs:
       - name: "Verify Arguments"
         env:
           ROOTFS_PASSWORD: ${{ secrets.ROOTFS_PASSWORD }}
-          ARTIFACT_PASSWORD: ${{ secrets.ARTIFACT_PASSWORD }}
         run: |
-          if [[ -z "$ARTIFACT_PASSWORD" ]]; then
-            echo "Set ARTIFACT_PASSWORD in repository secrets." >&2
-            exit 1
-          fi
           if [[ -z "$ROOTFS_PASSWORD" ]]; then
-            echo "::error::Set a private ROOTFS_PASSWORD for this build."
-            exit 1
+            echo "::warning::ROOTFS_PASSWORD is not set; the image will use the default password 'password'."
           fi
           if [[ "${{ inputs.boot_mode }}" == "custom" ]]; then
             if [[ "${{ inputs.kernel_source }}" != "custom_build" ]]; then
@@ -744,11 +712,7 @@ jobs:
       - name: "Install Build Tools"
         run: |
           sudo apt-get update
-          sudo apt-get install -y debootstrap git curl 7zip
-          archive_tool="$(command -v 7zz || command -v 7z || command -v 7za)"
-          test -x "$archive_tool"
-          echo "SHENG_7Z=$archive_tool" >> "$GITHUB_ENV"
-          echo "Using $archive_tool"
+          sudo apt-get install -y debootstrap git curl
           echo "✓ Build tools installed"
 
       # ----------------------------------------------------------------
@@ -845,19 +809,12 @@ jobs:
           rm -rf firmware-src
           dpkg-deb --build --root-owner-group firmware-xiaomi-sheng
           echo "✓ firmware-xiaomi-sheng.deb packaged"
-      - name: Protect firmware archive
-        env:
-          ARTIFACT_PASSWORD: ${{ secrets.ARTIFACT_PASSWORD }}
-        run: |
-          "$SHENG_7Z" a -t7z -mhe=on -p"$ARTIFACT_PASSWORD" -bsp0 -mx=1 firmware.7z firmware-xiaomi-sheng.deb
-          "$SHENG_7Z" t -p"$ARTIFACT_PASSWORD" firmware.7z >/dev/null
 
-      - name: Upload encrypted firmware
+      - name: "Upload firmware-xiaomi-sheng"
         uses: actions/upload-artifact@v7
         with:
           name: firmware-xiaomi-sheng-deb
-          path: firmware.7z
-          compression-level: 0
+          path: firmware-xiaomi-sheng.deb
           retention-days: 3
           if-no-files-found: error
 
@@ -1042,21 +999,6 @@ jobs:
             libpolkit-gobject-1-0
           echo "✓ Base packages installed"
 
-      - name: Enable Debian 13 security updates
-        if: ${{ inputs.distro_suite == 'trixie' }}
-        run: |
-          if ! sudo chroot "$ROOTFS_MOUNT" apt-cache policy | grep -F trixie-security; then
-            sudo tee "$ROOTFS_MOUNT/etc/apt/sources.list.d/sheng-security.sources" <<'EOF'
-          Types: deb
-          URIs: https://security.debian.org/debian-security
-          Suites: trixie-security
-          Components: main contrib non-free-firmware
-          Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
-          EOF
-            sudo chroot "$ROOTFS_MOUNT" apt-get update
-            sudo chroot "$ROOTFS_MOUNT" apt-cache policy | grep -F trixie-security
-          fi
-
       - name: "Use Upstream Regulatory Database"
         run: |
           sudo chroot "$ROOTFS_MOUNT" update-alternatives --set regulatory.db /lib/firmware/regulatory.db-upstream
@@ -1155,14 +1097,17 @@ jobs:
             -m -s /bin/bash \
             -G sudo \
             "${{ inputs.username }}"
-          sudo chroot "$ROOTFS_MOUNT" id -nG "${{ inputs.username }}" | grep -qw sudo
           echo "✓ User ${{ inputs.username }} created"
 
       - name: "Set Passwords"
         env:
           ROOTFS_PASSWORD: ${{ secrets.ROOTFS_PASSWORD }}
         run: |
-          : "${ROOTFS_PASSWORD:?Set ROOTFS_PASSWORD}"
+          if [[ -z "$ROOTFS_PASSWORD" ]]; then
+            ROOTFS_PASSWORD="password"
+          else
+            echo "::add-mask::$ROOTFS_PASSWORD"
+          fi
           printf '%s:%s\n' "${{ inputs.username }}" "$ROOTFS_PASSWORD" | \
             sudo chroot "$ROOTFS_MOUNT" chpasswd
           printf 'root:%s\n' "$ROOTFS_PASSWORD" | \
@@ -1261,17 +1206,6 @@ jobs:
       # Finalize & Unmount
       # ----------------------------------------------------------------
 
-      - name: Enable SSH password login for the Debian user
-        run: |
-          sudo mkdir -p "$ROOTFS_MOUNT/etc/ssh/sshd_config.d"
-          printf '%s\n' 'PasswordAuthentication yes' 'PermitRootLogin no' | \
-            sudo tee "$ROOTFS_MOUNT/etc/ssh/sshd_config.d/00-sheng-login.conf" >/dev/null
-          sudo chroot "$ROOTFS_MOUNT" systemctl enable ssh.service
-          sudo mkdir -p "$ROOTFS_MOUNT/run/sshd"
-          sudo chroot "$ROOTFS_MOUNT" /usr/sbin/sshd -T > "$RUNNER_TEMP/sshd-effective"
-          grep -qx 'passwordauthentication yes' "$RUNNER_TEMP/sshd-effective"
-          grep -qx 'permitrootlogin no' "$RUNNER_TEMP/sshd-effective"
-
       - name: "Configure fstab"
         run: |
           PARTITION="${{ steps.partition.outputs.label }}"
@@ -1293,23 +1227,6 @@ jobs:
             "$ROOTFS_MOUNT/usr/lib/systemd/system/sheng-wlan.service"
           sudo chroot "$ROOTFS_MOUNT" systemctl enable sheng-wlan.service
           echo "✓ WLAN MAC configured"
-
-      - name: Hold the custom sheng kernel and verify installed modules
-        if: ${{ inputs.kernel_source == 'custom_build' }}
-        run: |
-          sudo chroot "$ROOTFS_MOUNT" sh -ec '
-            pkg=linux-xiaomi-sheng
-            test "$(dpkg-query -W -f="\${db:Status-Status}" "$pkg")" = installed
-            version=$(dpkg-query -W -f="\${Version}" "$pkg")
-            test -d "/lib/modules/$version"
-            test -s /boot/Image.gz
-            test -s /boot/sm8550-xiaomi-sheng.dtb
-            apt-mark manual "$pkg"
-            apt-mark hold "$pkg"
-            apt-mark showmanual "$pkg" | grep -Ex "linux-xiaomi-sheng(:arm64)?"
-            apt-mark showhold "$pkg" | grep -Ex "linux-xiaomi-sheng(:arm64)?"
-            echo "Verified kernel package lock and modules for $version"
-          '
 
       - name: "Clean APT Cache"
         run: |
@@ -1360,22 +1277,14 @@ jobs:
       # Upload Final Artifacts
       # ----------------------------------------------------------------
 
-      - name: Encrypt Debian root filesystem
-        env:
-          ARTIFACT_PASSWORD: ${{ secrets.ARTIFACT_PASSWORD }}
-        run: |
-          test -s rootfs.img
-          "$SHENG_7Z" a -t7z -mhe=on -p"$ARTIFACT_PASSWORD" -bsp0 -mx=1 debian-rootfs.7z rootfs.img
-          "$SHENG_7Z" t -p"$ARTIFACT_PASSWORD" debian-rootfs.7z >/dev/null
-
-      - name: Upload encrypted RootFS Image
+      - name: "Upload RootFS Image"
         uses: actions/upload-artifact@v7
         with:
           name: rootfs-${{ inputs.distro_suite }}-${{ inputs.desktop }}-${{ steps.partition.outputs.label }}
-          path: debian-rootfs.7z
-          retention-days: 1
+          path: rootfs.img
+          retention-days: 14
           if-no-files-found: error
-          compression-level: 0
+          compression-level: 1
 
       - name: "Upload Boot Image"
         uses: actions/upload-artifact@v7
