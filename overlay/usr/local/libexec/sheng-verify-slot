@@ -1,0 +1,13 @@
+#!/bin/sh
+# qbootctl 0.2.2 returns zero for both results of -n. Check its exact answer.
+set -eu
+export LC_ALL=C
+current=$(/usr/bin/qbootctl -c)
+case "$current" in
+    "Current slot: _a") slot=a ;;
+    "Current slot: _b") slot=b ;;
+    *) echo "Cannot identify the running boot slot" >&2; exit 1 ;;
+esac
+state=$(/usr/bin/qbootctl -n "$slot")
+printf '%s\n' "$state"
+test "$state" = "SLOT _$slot: is marked successful"

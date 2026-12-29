@@ -143,6 +143,8 @@ jobs:
       - name: Check kernel patch series without compiling
         if: inputs.check_only
         run: python3 downstream/scripts/prepare-source.py kernel --check
+      - name: Check slot verification with simulated qbootctl responses
+        run: bash downstream/tests/verify-slot.sh
       - uses: actions/upload-artifact@v7
         with:
           name: sheng-build-manifest
@@ -1246,6 +1248,15 @@ jobs:
       # ----------------------------------------------------------------
       # Finalize & Unmount
       # ----------------------------------------------------------------
+
+      - name: Wait for sheng boot partitions before marking the current slot
+        run: |
+          test -f "$ROOTFS_MOUNT/usr/lib/systemd/system/qbootctl.service"
+          grep -Fxq 'ExecStart=/usr/bin/qbootctl -m' "$ROOTFS_MOUNT/usr/lib/systemd/system/qbootctl.service"
+          dropin=etc/systemd/system/qbootctl.service.d/50-sheng.conf
+          verify=usr/local/libexec/sheng-verify-slot
+          sudo install -Dm755 "downstream/overlay/$verify" "$ROOTFS_MOUNT/$verify"
+          sudo install -Dm644 "downstream/overlay/$dropin" "$ROOTFS_MOUNT/$dropin"
 
       - name: "Configure fstab"
         run: |
