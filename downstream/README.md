@@ -1,6 +1,6 @@
 # sheng Debian 增量维护
 
-本目录可以独立使用。现有 fork 的 `master` 保留作上游对照，`sheng-12gb` 存放本目录。日常更新只需调整 `versions.toml` 和对应补丁。每项功能单独提交，记录适用版本和验证办法。上游提供等效修复后，先验证再删除对应改动。
+本目录可以独立使用。现有 fork 的 `master` 保留作上游对照，`sheng-12gb` 存放本目录。本地工具读取 `versions.toml`，Actions 每次单独解析上游版本。每项功能单独提交，记录适用版本和验证办法。上游提供等效修复后，先验证再删除对应改动。
 
 | 目录 | 用途 |
 | --- | --- |
@@ -12,7 +12,19 @@
 | scripts/ | 独立工具，优先复用现有构建产物 |
 | tests/ | 不需要平板的回归测试 |
 
-现有上游工作流不会自动应用这些目录。个人账户、自动登录、SSH 和软件包锁定留在部署端。引导器和固件交接问题在各自项目处理。
+个人账户、自动登录、SSH 和软件包锁定留在部署端。引导器和固件交接问题在各自项目处理。
+
+## 手动构建
+
+在 [Build sheng Debian](https://github.com/0honus0/sheng-deb/actions/workflows/build.yml) 选择维护分支 `sheng-12gb`，点击 Run workflow。
+
+- `version` 留空时取 ianchb/debian-sheng 的 master。也可以填写该仓库的提交号、分支或标签。内核分支读取所选版本 rootfs.yml 的 kernel_branch 默认值。两者各自解析为完整提交号，写入本次临时分支的 versions.toml 和 build.json。历史 Debian 提交引用的内核分支仍会移动，保留 sheng-build-manifest 以核对实际版本。
+- 勾选 `check_only` 会检查源码、补丁、派发和清理流程，跳过制镜。未勾选时生成 Trixie 中文 KDE 镜像，根分区标签为 debian，使用自编 ARM64 内核。需在仓库中设置 ROOTFS_PASSWORD 和 ARTIFACT_PASSWORD。根镜像与固件包加密上传，内核与 ESP 产物单独提供。
+- 第一个任务准备源码并触发 [Sheng Debian worker](https://github.com/0honus0/sheng-deb/actions/workflows/rootfs.yml)。请在第二个任务查看编译结果和下载产物。成功后清理任务按分支名称和提交号删除本次 build/运行号-尝试号 分支。失败或取消时保留临时分支，便于检查。临时分支公开可见，补丁和源码中不要存放凭据。
+
+准备阶段只使用上游 Git 文件树和配置值，保留维护分支自己的 .github 与 downstream。GitHub 的工作流令牌不能在临时分支发布变更后的工作流。上游制镜步骤变化需要单独审查并移入本仓库的 rootfs.yml。构建清单里的 upstream_workflow 是上游工作流的 Git blob ID，可与已审核版本对照。手动指定版本时只选可信源码。
+
+rootfs 补丁在提交临时分支前应用，kernel 补丁在执行任务拉取内核后应用。用户态软件包当前沿用上游下载流程，userspace、packages 和 overlay 目录不会自动装入镜像。外部软件包和 Debian 软件源仍按构建时的可用版本下载。
 
 ## 导出内核和设备树
 
@@ -26,7 +38,7 @@ cat debian-esp/kernel-version.txt
 
 工具读取同一个包中的 Image.gz、DTB 和模块目录，输出 `EFI/Debian/Image` 与 `EFI/Debian/sm8550-xiaomi-sheng.dtb`。它只写指定的暂存目录，不挂载分区、不改启动菜单。部署前核对目标 Debian 已安装同版本模块。校验和用于检查传输完整性，不能证明硬件可以启动。
 
-运行 `downstream/tests/export-esp.sh` 测试打包和错误输入。上游公开的 rootfs 工作流会直接上传未加密的镜像，导出内核无需重新构建 rootfs。
+运行 `downstream/tests/export-esp.sh` 测试打包和错误输入。导出内核无需重新构建 rootfs。
 
 ## 按版本取源码和编译
 
@@ -57,7 +69,7 @@ make -C "$work/linux" ARCH=arm64 LLVM=1 olddefconfig
 make -C "$work/linux" ARCH=arm64 LLVM=1 -j"$(nproc)" Image.gz dtbs modules
 ```
 
-这组命令编译内核、设备树和模块，未执行安装或生成整机镜像。rootfs 指的是 Debian 构建仓库。GitHub 在任务启动前解析工作流，对下载后的 YAML 打补丁不会改变正在运行的任务。完整制镜需在自己的工作流中调用准备工具，再执行构建步骤。上游 rootfs.yml 默认重新克隆内核和下载预编译手写笔包，需要显式改用已准备的源码或产物。
+这组命令编译内核、设备树和模块，未执行安装或生成整机镜像。rootfs 指的是 Debian 构建仓库。完整制镜使用上面的手动入口。
 
 ## 新增补丁和升级
 

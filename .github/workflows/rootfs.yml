@@ -1334,3 +1334,34 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
           compression-level: 1
+
+  cleanup:
+    needs: [validate, build-rootfs]
+    if: >-
+      !cancelled() && needs.validate.result == 'success' &&
+      ((inputs.check_only && needs.build-rootfs.result == 'skipped') ||
+       (!inputs.check_only && needs.build-rootfs.result == 'success'))
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Remove only the unchanged branch from this run
+        env:
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$BRANCH" =~ ^build/[0-9]+-[0-9]+$ ]]
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          ref="refs/heads/$BRANCH"
+          current=$(git ls-remote --refs origin "$ref")
+          if [[ "${current%%[[:space:]]*}" != "$SHA" ]]; then
+            echo 'Branch moved or already removed. Keeping current state.'
+            exit 0
+          fi
+          git fetch --no-tags --depth=1 origin "$SHA"
+          [[ "$(git show -s --format=%s "$SHA")" == "Sheng build $BRANCH from "* ]]
+          git push --force-with-lease="$ref:$SHA" origin ":$ref"
