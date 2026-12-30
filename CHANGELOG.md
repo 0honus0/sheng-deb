@@ -2,6 +2,8 @@
 
 | 北京时间 | 相对上游的改动 | 本仓库提交 |
 | --- | --- | --- |
+| 2026-12-30 22:58 | 移植 [清理未用时钟](https://github.com/GhfunNiHe/sm8550-mainline/commit/efdd5446f8482af88f186fb6adccaf904c8b79ef) 和 [补齐时钟父子关系](https://github.com/GhfunNiHe/sm8550-mainline/commit/5467b8f567cfb71c62ef4b5635b41f9c884d45d1) 两项修复。避免启动时提前开启尚未就绪的父时钟，启用失败时只释放已取得的引用。 | [`877e00e`](https://github.com/0honus0/sheng-deb/commit/877e00ee27415c6f62ff83541b4285d3a78a8d71) |
+| 2026-12-30 22:58 | 移植 [DSI PLL 失败清理](https://github.com/GhfunNiHe/sm8550-mainline/commit/735f50e6e6d953400977558e03cd901709846d50)。锁定失败时清除控制位，释放主从 PLL 的偏置引用，避免影响后续重试。 | [`877e00e`](https://github.com/0honus0/sheng-deb/commit/877e00ee27415c6f62ff83541b4285d3a78a8d71) |
 | 2026-12-30 22:42 | 主分支构建默认应用下列两项 Iris 内核补丁。制镜入口可单独编译内核及配套设备树，或仅构建 Iris 用户态驱动。 | [`7423955`](https://github.com/0honus0/sheng-deb/commit/74239551e784ca2b75d112ea84f2a45d2ae3171b) |
 | 2026-12-30 21:55 | 制镜时改从 [phxinyang 原仓库](https://github.com/phxinyang/qualcomm-iris-vaapi) 获取 Iris VA-API 驱动，按其 Debian 规则构建 ARM64 包。 | [`d826fa6`](https://github.com/0honus0/sheng-deb/commit/d826fa6cf776f9ee0ebc9a23dd89cf16489b814d) |
 | 2026-12-30 21:46 | 移植 [SM8550 解码顺序控制](https://github.com/GhfunNiHe/sm8550-mainline/commit/bdb28dbc33c4f0ad5d1c63ffbb85840f10c6e7b8)。允许客户端请求按解码顺序输出，采集队列上限增至 64，供 Iris 驱动同步交付画面。 | [`f0908e9`](https://github.com/0honus0/sheng-deb/commit/f0908e91b12becb3d3bf1f4ea29d7007c498371a) |

@@ -23,7 +23,7 @@
 
 - **三系统引导** 升级时，用同一构建的 `debian-esp` 中的 Image 和 DTB 组装引导，根分区安装配套内核模块。单独生成的 `boot.img` 不适用于三系统。
 - **视频驱动**的 [Chrome 旧帧同步修复](https://github.com/phxinyang/qualcomm-iris-vaapi/pull/29) 依赖内核支持按解码顺序输出。[AV1 隐藏帧选项](https://github.com/phxinyang/qualcomm-iris-vaapi/pull/30) 可在应用启动时设置 `V4L2_VA_AV1_FORCE_SHOWN=1`，制镜默认不启用。
-- **Iris 内核适配** 从 [GhfunNiHe/sm8550-mainline](https://github.com/GhfunNiHe/sm8550-mainline) 移植[两项补丁](patches/kernel/series)，增加按解码顺序输出的控制项，并保留错误缓冲区时间戳。
+- **内核补丁** 来自 [GhfunNiHe/sm8550-mainline](https://github.com/GhfunNiHe/sm8550-mainline)，按 [series](patches/kernel/series) 顺序应用。Iris 两项改动支持按解码顺序输出并保留错误缓冲区时间戳。显示启动相关的三项改动处理父时钟启停和 DSI PLL 锁定失败后的清理。
 
 ### 7.4 实机验证
 
@@ -38,7 +38,9 @@
 | [加入两项补丁](https://github.com/0honus0/sheng-deb/actions/runs/52762836828) | 关闭 | 716 | 0 |
 | 加入两项补丁 | 开启 | 717 | 0 |
 
-带补丁的内核通过 Fastboot 临时启动。Chrome 的 H.264 回拖三次和 VP9 连续播放均未出现意外倒退。FFmpeg 硬解 AV1、H.264、VP9 和 HEVC 共 2,970 帧，逐帧像素与软件解码一致。以上测试覆盖本地样片，未验证在线 8K HDR。
+仅带 Iris 补丁的内核通过 Fastboot 临时启动。Chrome 的 H.264 回拖三次和 VP9 连续播放均未出现意外倒退。FFmpeg 硬解 AV1、H.264、VP9 和 HEVC 共 2,970 帧，逐帧像素与软件解码一致。以上测试覆盖本地样片，未验证在线 8K HDR。
+
+该次启动还记录到 8 次 DSI PLL 锁定失败和 16 次时钟警告。后加的三项时钟补丁待上机核对，需复测开机显示、刷新率切换及休眠唤醒。
 
 ## 仓库目录
 
