@@ -2,6 +2,9 @@
 
 | 北京时间 | 相对上游的改动 | 本仓库提交 |
 | --- | --- | --- |
+| 2026-12-30 23:13 | 移植 [Iris 编码去块滤波控制](https://github.com/GhfunNiHe/sm8550-mainline/commit/11930527a293b9a1f594e5b13e1daf443579e7ac)。H.264 和 HEVC 可分别设置滤波模式和偏移，默认开启、偏移为零。 | [`54f196c`](https://github.com/0honus0/sheng-deb/commit/54f196cb5bd2affb073e0740ec315bea16feee05) |
+| 2026-12-30 23:13 | 移植 [WCD938x 耳机阻抗测量修复](https://github.com/GhfunNiHe/sm8550-mainline/commit/10bb11a77095b8c3cb65a2e05097d30b08e69979)。测量失败时保留原有耳机分类，退出测量时恢复浪涌保护。 | [`24bd736`](https://github.com/0honus0/sheng-deb/commit/24bd736aada4eb29dc98b2d7cc2edbf697634a77) |
+| 2026-12-30 23:13 | 移植外接 DisplayPort 的[链路训练失败清理](https://github.com/GhfunNiHe/sm8550-mainline/commit/5ee175e06fa64ced7fa0faa714ba5733a6deb0a5)、[画面启动超时释放像素时钟](https://github.com/GhfunNiHe/sm8550-mainline/commit/9fdb15a510d4ff66c8ad5eb055d8d583a08abb69)和[重训练后恢复 FEC 与 DSC](https://github.com/GhfunNiHe/sm8550-mainline/commit/c6f7bf91e63f56146c4506776517186a3ae860af)。 | [`a0391fc`](https://github.com/0honus0/sheng-deb/commit/a0391fceee75932873033199685493c2421e55ea) |
 | 2026-12-30 23:03 | 回移 [Linux 主线 SM8550 MDSS 交接修复](https://github.com/torvalds/linux/commit/aa7466a0f1191ebf179c785b62609874110b2a93)，针对显示驱动接管前读取开机画面触发的 SMMU 地址转换错误。 | [`a7330d7`](https://github.com/0honus0/sheng-deb/commit/a7330d74caf5f27043d10eec0efe70ed8eb57cde) |
 | 2026-12-30 23:03 | 手写笔状态工具改用目标发行版的 Qt 6 编译并随镜像安装，提供独立 `pen` 构建入口，解决预编译包要求 Qt 6.10 导致 Debian 13 无法启动的问题。 | [`a16fa9f`](https://github.com/0honus0/sheng-deb/commit/a16fa9f887baac7f0c6d9a0e448ecc3c9f7610c5) |
 | 2026-12-30 22:58 | 移植 [清理未用时钟](https://github.com/GhfunNiHe/sm8550-mainline/commit/efdd5446f8482af88f186fb6adccaf904c8b79ef) 和 [补齐时钟父子关系](https://github.com/GhfunNiHe/sm8550-mainline/commit/5467b8f567cfb71c62ef4b5635b41f9c884d45d1) 两项修复。避免启动时提前开启尚未就绪的父时钟，启用失败时只释放已取得的引用。 | [`877e00e`](https://github.com/0honus0/sheng-deb/commit/877e00ee27415c6f62ff83541b4285d3a78a8d71) |
