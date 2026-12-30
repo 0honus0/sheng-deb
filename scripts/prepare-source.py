@@ -29,38 +29,20 @@ def read_series(folder):
     return [folder / name for name in names]
 
 
-def kernel_defaults(workflow_text, expected_repo):
-    import yaml
-    workflow = yaml.load(workflow_text, Loader=yaml.BaseLoader)
-    inputs = workflow["on"]["workflow_dispatch"]["inputs"]
-    repo = inputs["kernel_repo"]["default"].removesuffix(".git")
-    if repo != expected_repo.removesuffix(".git"):
-        raise ValueError("review the new kernel repository before using it")
-    if inputs["kernel_config"]["default"] != "sm8550.config":
-        raise ValueError("review the new kernel config path before using it")
-    return inputs["kernel_branch"]["default"]
-
-
-def source_ref(spec, sources):
+def source_ref(spec):
     # A worker uses the resolution from its own dispatch, even if HEAD moved.
     if "commit" in spec:
         if not re.fullmatch("[0-9a-f]{40}", spec["commit"]):
             raise ValueError("expected a full Git commit ID")
         return spec["commit"]
-    if spec.get("follow") == "rootfs":
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            prepare(sources["rootfs"], root, sources)
-            workflow = (root / ".github/workflows/rootfs.yml").read_text(encoding="utf-8")
-            return kernel_defaults(workflow, spec["url"])
     return spec.get("ref", "HEAD")
 
 
-def prepare(spec, work, sources, override=None):
-    ref = override or source_ref(spec, sources)
+def prepare(spec, work, override=None):
+    ref = override or source_ref(spec)
     if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_./+-]*", ref) or ".." in ref:
         raise ValueError(f"invalid Git reference: {ref!r}")
-    patches = read_series(ROOT / "patches" / spec["patches"])
+    patches = read_series(ROOT / "patches" / spec["patches"]) if "patches" in spec else []
 
     def git(*args):
         subprocess.run(["git", *args], cwd=work, check=True)
@@ -93,7 +75,7 @@ def main():
     spec = sources[opts.component]
     if opts.check:
         with tempfile.TemporaryDirectory() as temp:
-            prepare(spec, Path(temp), sources, opts.ref)
+            prepare(spec, Path(temp), opts.ref)
         return
     out = opts.out.absolute()
     if out.exists() or out.is_symlink():
@@ -102,7 +84,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=out.parent) as temp:
         work = Path(temp) / "src"
         work.mkdir()
-        prepare(spec, work, sources, opts.ref)
+        prepare(spec, work, opts.ref)
         work.rename(out)
     if command:
         subprocess.run(command, cwd=out, check=True)

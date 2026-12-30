@@ -7,7 +7,8 @@
 | 上游 | 跟随方式 |
 | --- | --- |
 | [ianchb/debian-sheng](https://github.com/ianchb/debian-sheng) | 默认分支最新提交。Actions 的 `version` 可临时指定其他版本 |
-| [ianchb/sm8550-mainline](https://github.com/ianchb/sm8550-mainline) | 读取本次 Debian 上游 `rootfs.yml` 推荐的内核分支，再取该分支最新提交 |
+| [awsl1414/sm8550-mainline](https://github.com/awsl1414/sm8550-mainline) | 默认分支，使用内核仓库配套的发布脚本和配置。Actions 的 `kernel_ref` 可临时指定分支、标签或提交 |
+| [FFT-infra/qualcomm-iris-vaapi](https://github.com/FFT-infra/qualcomm-iris-vaapi) | 在目标 Debian 发行版中按上游打包规则构建高通视频驱动 |
 | [ianchb/xiaomi-pen-status](https://github.com/ianchb/xiaomi-pen-status) | 独立工具读取默认分支。整机制镜中的托盘程序仍走原制镜流程 |
 
 Debian 使用分区标签定位根目录，无需 macOS 安装种子。使用 [sheng-boot](https://github.com/0honus0/sheng-boot) 直接引导时，升级内核需同步更新引导内的 Image、DTB 与根分区的内核模块。

@@ -36,13 +36,13 @@ sudo sshd -T | grep -E '^(passwordauthentication|permitrootlogin) '
 
 在 [Build sheng Debian](https://github.com/0honus0/sheng-deb/actions/workflows/build.yml) 选择维护分支 `main`，点击 Run workflow。
 
-- `version` 留空取上游默认分支，也可以填写该仓库的提交号、分支或标签。实际解析的 Debian 和内核提交写入本次临时分支的 versions.toml 和 build.json。历史 Debian 提交引用的内核分支仍会移动，保留 sheng-build-manifest 以核对实际版本。
+- `version` 留空取上游默认分支，也可以填写该仓库的提交号、分支或标签。`kernel_ref` 单独选择 awsl1414 内核分支、标签或提交，留空跟随默认分支。Debian、内核和 Iris 的提交只记录在本次临时分支及 sheng-build-manifest 中。
 - 勾选 `check_only` 会检查源码、补丁、派发和清理流程，跳过制镜。未勾选时生成 Trixie 中文 GNOME 镜像，根分区标签为 debian，使用自编 ARM64 内核。根镜像与固件包加密上传，需要设置 `ARTIFACT_PASSWORD`。系统密码可通过 `ROOTFS_PASSWORD` 设置。若沿用公开默认值，首次联网前请修改普通用户和 root 两个账户的密码。
 - 第一个任务准备源码并触发 [Sheng Debian worker](https://github.com/0honus0/sheng-deb/actions/workflows/rootfs.yml)。请在第二个任务查看编译结果和下载产物。成功后清理任务按分支名称和提交号删除本次 build/运行号-尝试号 分支。失败或取消时保留临时分支，便于检查。临时分支公开可见，补丁和源码中不要存放凭据。
 
 临时分支的根目录放上游源码，`.github/` 来自本仓库。维护文件仅在临时分支中放入 `downstream/`，避免两边的 `patches/` 相互覆盖。GitHub 的工作流令牌不能在临时分支发布变更后的工作流。上游制镜步骤变化需要单独审查并移入本仓库的 rootfs.yml。构建清单里的 upstream_workflow 是上游工作流的 Git blob ID，可与已审核版本对照。手动指定版本时只选可信源码。
 
-rootfs 补丁在提交临时分支前应用，kernel 补丁在执行任务拉取内核后应用。用户态软件包当前沿用上游下载流程，userspace、packages 和 overlay 目录不会自动装入镜像。外部软件包和 Debian 软件源仍按构建时的可用版本下载。
+rootfs 补丁在提交临时分支前应用，kernel 补丁在执行任务拉取内核后应用。Iris 在目标 Debian 的 ARM64 容器中使用上游 debian/rules 构建。其他设备包继续沿用原制镜流程。外部软件包和 Debian 软件源仍按构建时的可用版本下载。
 
 ## 日常软件更新
 
@@ -88,16 +88,14 @@ work=$(mktemp -d)
 ./scripts/prepare-source.py xiaomi-pen-status --out "$work/pen" -- sh build-deb.sh
 ```
 
-在具备 ARM64 内核交叉编译依赖的 Linux 主机上，用同一套脚本准备内核与配置。以下例子沿用上游 sm8550.config。编译成功后可在同一目录继续增量编译。
+在装有 Clang、LLVM、pahole 和内核构建依赖的 Linux 主机上，按 Actions 相同方式调用内核仓库的发布脚本。配置取自同一提交的 `scripts/release/sm8550.config`。
 
 ```bash
 set -e
 work=$(mktemp -d "$HOME/sheng-build.XXXXXXXX")
-./scripts/prepare-source.py rootfs --out "$work/debian"
 ./scripts/prepare-source.py kernel --out "$work/linux"
-cp "$work/debian/sm8550.config" "$work/linux/.config"
-make -C "$work/linux" ARCH=arm64 LLVM=1 olddefconfig
-make -C "$work/linux" ARCH=arm64 LLVM=1 -j"$(nproc)" Image.gz dtbs modules
+bash "$work/linux/scripts/release/build.sh"
+./scripts/export-esp.sh "$work/linux/out/linux-xiaomi-sheng.deb" "$work/debian-esp"
 ```
 
 这组命令编译内核、设备树和模块，未执行安装或生成整机镜像。rootfs 指的是 Debian 构建仓库。完整制镜使用上面的手动入口。

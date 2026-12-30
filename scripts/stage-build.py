@@ -35,31 +35,33 @@ def add_file(name, text):
     git("update-index", "--add", "--cacheinfo", f"100644,{blob},{name}")
 
 
-def stage(ref, branch):
+def stage(ref, branch, kernel_ref):
     if not re.fullmatch(r"build/[0-9]+-[0-9]+", branch):
         raise ValueError("expected build/RUN_ID-ATTEMPT")
     parent = git("rev-parse", "HEAD")
-    repo = "ianchb/debian-sheng"
     specs = tomllib.loads((ROOT / "versions.toml").read_text())
-    sha = resolve(repo, ref.strip() or specs["rootfs"]["ref"])
-    git("fetch", "--no-tags", f"https://github.com/{repo}.git", sha)
+
+    def repo(component):
+        return specs[component]["url"].removeprefix("https://github.com/").removesuffix(".git")
+
+    sha = resolve(repo("rootfs"), ref.strip() or specs["rootfs"]["ref"])
+    kernel_ref = kernel_ref.strip() or specs["kernel"]["ref"]
+    kernel = resolve(repo("kernel"), kernel_ref)
+    iris = resolve(repo("iris"), specs["iris"]["ref"])
+    git("fetch", "--no-tags", specs["rootfs"]["url"], sha)
     git("read-tree", sha)
     for patch in read_series(ROOT / "patches/rootfs"):
         git("apply", "--cached", "--", str(patch))
-    # Read defaults as data only. Never install upstream workflow code in the fork.
-    path = ".github/workflows/rootfs.yml"
-    kernel_ref = source["kernel_defaults"](git("show", ":" + path), specs["kernel"]["url"])
-    kernel = resolve("ianchb/sm8550-mainline", kernel_ref)
-    git("show", ":sm8550.config")
     plan = dict(branch=branch, maintenance=parent, rootfs=sha,
-                kernel_branch=kernel_ref, kernel=kernel,
-                upstream_workflow=git("rev-parse", ":" + path))
+                kernel_repo=repo("kernel"), kernel_branch=kernel_ref, kernel=kernel,
+                iris_repo=repo("iris"), iris=iris,
+                upstream_workflow=git("rev-parse", ":.github/workflows/rootfs.yml"))
     # Keep upstream patches/ and our own patches/ separate in the build tree.
     git("restore", "--source=HEAD", "--staged", "--", ".github")
     git("read-tree", "--prefix=downstream/", "HEAD")
     git("rm", "-qr", "--cached", "--", "downstream/.github")
     pins = (ROOT / "versions.toml").read_text()
-    for component, commit in (("rootfs", sha), ("kernel", kernel)):
+    for component, commit in (("rootfs", sha), ("kernel", kernel), ("iris", iris)):
         header = f"[{component}]"
         pins = pins.replace(header, f'{header}\ncommit = "{commit}"', 1)
         if tomllib.loads(pins)[component]["commit"] != commit:
@@ -82,9 +84,10 @@ def stage(ref, branch):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ref", default="")
+    parser.add_argument("--kernel-ref", default="")
     parser.add_argument("--branch", required=True)
     args = parser.parse_args()
     os.chdir(ROOT)
     with tempfile.TemporaryDirectory() as tmp:
         os.environ["GIT_INDEX_FILE"] = str(Path(tmp) / "index")
-        stage(args.ref, args.branch)
+        stage(args.ref, args.branch, args.kernel_ref)

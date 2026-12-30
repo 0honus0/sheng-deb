@@ -93,7 +93,7 @@ on:
       kernel_source:
         description: |
           Kernel Source:
-          - prebuilt: ianchb/sm8550-mainline
+          - prebuilt: awsl1414/sm8550-mainline
           - custom_build: Custom repo
         type: choice
         options:
@@ -134,7 +134,7 @@ jobs:
           branch = os.environ['GITHUB_REF_NAME']
           if not re.fullmatch(r'build/[0-9]+-[0-9]+', branch) or manifest['branch'] != branch:
               raise SystemExit('Launch via Build sheng Debian on the default branch')
-          for component in ('rootfs', 'kernel'):
+          for component in ('rootfs', 'kernel', 'iris'):
               if pins[component]['commit'] != manifest[component]:
                   raise SystemExit('Source pin mismatch: ' + component)
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
@@ -175,19 +175,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             build-essential flex bison libssl-dev libelf-dev bc \
-            ccache clang llvm lld
-          mkdir -p /home/runner/.ccache
-          ccache --set-config=max_size=10G
-          ccache --set-config=cache_dir=/home/runner/.ccache
-          ccache --set-config=sloppiness=file_macro,locale,time_macros
-          echo "✓ Build tools installed"
+            ccache clang llvm lld dwarves kmod zstd libgmp-dev cpio rsync dpkg-dev xz-utils device-tree-compiler
 
       - name: "Restore ccache"
         if: ${{ inputs.kernel_source == 'custom_build' }}
         uses: actions/cache@v6
         with:
           path: /home/runner/.ccache
-          key: ccache-kernel-sheng-sm8550-${{ hashFiles('sm8550.config', 'downstream/versions.toml', 'downstream/patches/kernel/**') }}
+          key: ccache-kernel-sheng-sm8550-${{ hashFiles('downstream/versions.toml', 'downstream/patches/kernel/**') }}
           restore-keys: |
             ccache-kernel-sheng-sm8550-
             ccache-kernel-
@@ -197,73 +192,20 @@ jobs:
         run: |
           python3 downstream/scripts/prepare-source.py kernel --out linux
 
-      - name: "Build Kernel"
-        id: build
+      - name: Build the upstream sheng release
         if: ${{ inputs.kernel_source == 'custom_build' }}
+        env:
+          CCACHE_DIR: /home/runner/.ccache
+          CCACHE_MAXSIZE: 10G
         run: |
-          export CCACHE_DIR=/home/runner/.ccache
-          export PATH="/usr/lib/ccache:$PATH"
-          export CC="ccache clang"
-          export CXX="ccache clang++"
-          export AR="llvm-ar"
-          export NM="llvm-nm"
-          export OBJCOPY="llvm-objcopy"
-          export OBJDUMP="llvm-objdump"
-          export READELF="llvm-readelf"
-          export STRIP="llvm-strip"
-
-          cp "${{ github.workspace }}/sm8550.config" linux/.config
-          cd linux
-
-          make -j$(nproc) ARCH=arm64 LLVM=1
-
-          KVER="$(make kernelrelease -s)"
-          echo "kernel_version=$KVER" >> $GITHUB_OUTPUT
-          echo "  Kernel version: $KVER"
-
-          make -j$(nproc) ARCH=arm64 LLVM=1 \
-            INSTALL_MOD_PATH="${{ github.workspace }}/linux-xiaomi-sheng" \
-            modules_install
-          rm -rf "${{ github.workspace }}/linux-xiaomi-sheng/lib/modules/"*"/build" || true
-
-          mkdir -p "${{ github.workspace }}/linux-xiaomi-sheng/boot"
-          install -Dm644 arch/arm64/boot/Image.gz \
-            "${{ github.workspace }}/linux-xiaomi-sheng/boot/Image.gz"
-          install -Dm644 arch/arm64/boot/dts/qcom/sm8550-xiaomi-sheng.dtb \
-            "${{ github.workspace }}/linux-xiaomi-sheng/boot/sm8550-xiaomi-sheng.dtb"
-          install -Dm644 .config \
-            "${{ github.workspace }}/linux-xiaomi-sheng/boot/config-${KVER}"
-          install -Dm644 System.map \
-            "${{ github.workspace }}/linux-xiaomi-sheng/boot/System.map-${KVER}"
-
-          cat arch/arm64/boot/Image.gz \
-              arch/arm64/boot/dts/qcom/sm8550-xiaomi-sheng.dtb \
-            > "${{ github.workspace }}/Image.gz-dtb_sheng"
-
-          cd "${{ github.workspace }}"
-          ccache --show-stats --verbose | grep -E "(hit rate|cache hit|cache miss|max size)" || true
-          echo "✓ Kernel build complete"
-
-      - name: "Package Kernel"
-        if: ${{ inputs.kernel_source == 'custom_build' }}
-        run: |
-          KVER="${{ steps.build.outputs.kernel_version }}"
-          mkdir -p linux-xiaomi-sheng/DEBIAN
-          cat > linux-xiaomi-sheng/DEBIAN/control << CTRL
-          Package: linux-xiaomi-sheng
-          Version: ${KVER}
-          Architecture: arm64
-          Maintainer: map220v
-          Section: kernel
-          Description: Kernel and Modules for Xiaomi Pad 6s Pro
-          CTRL
-          dpkg-deb --build --root-owner-group linux-xiaomi-sheng
-          echo "✓ linux-xiaomi-sheng.deb packaged"
+          bash linux/scripts/release/build.sh
+          cp linux/out/linux-xiaomi-sheng.deb .
+          dpkg-deb --fsys-tarfile linux-xiaomi-sheng.deb | tar -xO ./boot/Image.gz-dtb_sheng > Image.gz-dtb_sheng
+          ccache --show-stats
 
       - name: Export ESP files from the matching kernel package
         if: inputs.kernel_source == 'custom_build'
         run: |
-          sudo apt-get install -y device-tree-compiler
           downstream/scripts/export-esp.sh linux-xiaomi-sheng.deb debian-esp
       - uses: actions/upload-artifact@v7
         if: inputs.kernel_source == 'custom_build'
@@ -663,13 +605,42 @@ jobs:
           if-no-files-found: error
 
   # ==========================================================================
-  # RootFS Assembly — collects every .deb, builds the image
+  # Iris VA-API — use the same Debian suite as the target image
   # ==========================================================================
+  build-iris:
+    name: Build Qualcomm Iris VA-API
+    needs: validate
+    if: ${{ !inputs.check_only }}
+    runs-on: ubuntu-24.04-arm
+    container: debian:${{ inputs.distro_suite }}-slim
+    steps:
+      - name: Install Debian packaging tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates python3 build-essential
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build and test the upstream Debian package
+        run: |
+          python3 downstream/scripts/prepare-source.py iris --out iris
+          cd iris
+          apt-get build-dep -y --no-install-recommends ./
+          dpkg-buildpackage -b -us -uc -j"$(nproc)"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: iris-deb
+          path: libva-v4l2-iris_*_arm64.deb
+          if-no-files-found: error
+          retention-days: 3
+
+  # RootFS Assembly — collects every .deb, builds the image
   build-rootfs:
     name: "Build RootFS"
     runs-on: ubuntu-24.04-arm
     needs:
       - build-kernel
+      - build-iris
       - build-fastrpc
       - build-libssc
       - build-iio-sensor-proxy
@@ -760,18 +731,18 @@ jobs:
       - name: "[Prebuilt] Download Kernel"
         if: ${{ inputs.kernel_source != 'custom_build' }}
         run: |
-          LATEST_TAG=$(gh release list --repo ianchb/sm8550-mainline --limit 1 --json tagName -q '.[0].tagName')
+          LATEST_TAG=$(gh release list --repo awsl1414/sm8550-mainline --limit 1 --json tagName -q '.[0].tagName')
           echo "  Latest tag: $LATEST_TAG"
 
           BOOT_PATTERN="${{ steps.partition.outputs.boot_img_pattern }}"
           gh release download "$LATEST_TAG" \
-            --repo ianchb/sm8550-mainline \
+            --repo awsl1414/sm8550-mainline \
             --pattern "$BOOT_PATTERN" \
             --clobber
           mv "$BOOT_PATTERN" boot.img
 
           gh release download "$LATEST_TAG" \
-            --repo ianchb/sm8550-mainline \
+            --repo awsl1414/sm8550-mainline \
             --pattern "linux-xiaomi-sheng*.deb" \
             --clobber
           echo "✓ Prebuilt kernel downloaded"
@@ -793,6 +764,12 @@ jobs:
       # ----------------------------------------------------------------
       # Download Build-Job Artifacts
       # ----------------------------------------------------------------
+
+      - name: Download Qualcomm Iris VA-API
+        uses: actions/download-artifact@v8
+        with:
+          name: iris-deb
+          path: iris-deb
 
       - name: "Download fastrpc"
         uses: actions/download-artifact@v8
@@ -1059,6 +1036,12 @@ jobs:
             plymouth plymouth-themes
           echo "✓ Plymouth installed"
 
+      - name: Install Qualcomm Iris VA-API
+        run: |
+          sudo cp iris-deb/*.deb "$ROOTFS_MOUNT/tmp/iris.deb"
+          sudo chroot "$ROOTFS_MOUNT" apt-get install -y /tmp/iris.deb
+          sudo rm "$ROOTFS_MOUNT/tmp/iris.deb"
+
       - name: "Install All .deb Packages"
         run: |
           sudo cp ./*.deb "$ROOTFS_MOUNT/tmp/"
@@ -1172,7 +1155,8 @@ jobs:
           sudo chroot "$ROOTFS_MOUNT" apt-get install -y \
             gnome-shell gnome-session gnome-terminal \
             gdm3 firefox-esr \
-            gnome-control-center nautilus
+            gnome-control-center nautilus fprintd libpam-fprintd \
+            gnome-snapshot libcamera-ipa libspa-0.2-libcamera gstreamer1.0-libcamera
           sudo install -Dm644 downstream/overlay/usr/share/glib-2.0/schemas/99-sheng.gschema.override \
             "$ROOTFS_MOUNT/usr/share/glib-2.0/schemas/99-sheng.gschema.override"
           sudo chroot "$ROOTFS_MOUNT" glib-compile-schemas /usr/share/glib-2.0/schemas
@@ -1334,7 +1318,7 @@ jobs:
         if: ${{ inputs.kernel_source == 'custom_build' }}
         run: |
           PARTITION="${{ steps.partition.outputs.label }}"
-          CMDLINE="root=PARTLABEL=$PARTITION"
+          CMDLINE="root=PARTLABEL=$PARTITION rootwait"
           if [[ "${{ steps.partition.outputs.quiet_boot_enabled }}" == "true" ]]; then
             CMDLINE="$CMDLINE quiet splash plymouth.ignore-serial-consoles fbcon=map:1"
           fi

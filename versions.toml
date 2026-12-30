@@ -4,9 +4,13 @@ ref = "HEAD"
 patches = "rootfs"
 
 [kernel]
-url = "https://github.com/ianchb/sm8550-mainline.git"
-follow = "rootfs"
+url = "https://github.com/awsl1414/sm8550-mainline.git"
+ref = "HEAD"
 patches = "kernel"
+
+[iris]
+url = "https://github.com/FFT-infra/qualcomm-iris-vaapi.git"
+ref = "HEAD"
 
 [xiaomi-pen-status]
 url = "https://github.com/ianchb/xiaomi-pen-status.git"
