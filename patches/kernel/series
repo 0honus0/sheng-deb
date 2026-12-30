@@ -1,2 +1,5 @@
 bdb28dbc3-iris-decode-order.patch
 10445f65b-iris-preserve-timestamps.patch
+efdd5446f-clk-unused-parent.patch
+5467b8f56-clk-orphan-parent.patch
+735f50e6e-dsi-pll-cleanup.patch

@@ -1,0 +1,98 @@
+From efdd5446f8482af88f186fb6adccaf904c8b79ef Mon Sep 17 00:00:00 2001
+From: Yong Zhang <zy349931@163.com>
+Date: Mon, 14 Dec 2026 06:33:34 +0800
+Subject: [PATCH] clk: Skip parent enables when unused clocks need no gating
+
+Check whether a clock needs to be gated before preparing its parent. Skip
+clocks in use, clocks marked CLK_IGNORE_UNUSED and clocks without the
+operations required to inspect and disable them.
+
+OpenAI Codex helped prepare the commit message for this port.
+
+Fixes: a4b3518d146f ("clk: core: support clocks which requires parents enable (part 1)")
+Link: https://patchwork.kernel.org/project/linux-clk/patch/20261213223335.10918-1-zy349931@163.com/mbox/
+Signed-off-by: Yong Zhang <zy349931@163.com>
+Signed-off-by: GhfunNiHe <131235947+GhfunNiHe@users.noreply.github.com>
+---
+ drivers/clk/clk.c | 48 ++++++++++++++++++++++++++++++++++-------------
+ 1 file changed, 35 insertions(+), 13 deletions(-)
+
+diff --git a/drivers/clk/clk.c b/drivers/clk/clk.c
+index 4d2cc86bfbeb..ee688c674c51 100644
+--- a/drivers/clk/clk.c
++++ b/drivers/clk/clk.c
+@@ -1542,29 +1542,51 @@ static void __init clk_disable_unused_subtree(struct clk_core *core)
+ {
+ 	struct clk_core *child;
+ 	unsigned long flags;
++	bool parent_on = false;
+ 
+ 	lockdep_assert_held(&prepare_lock);
+ 
+ 	hlist_for_each_entry(child, &core->children, child_node)
+ 		clk_disable_unused_subtree(child);
+ 
+-	if (core->flags & CLK_OPS_PARENT_ENABLE)
+-		clk_core_prepare_enable(core->parent);
+-
+ 	flags = clk_enable_lock();
+ 
+-	if (core->enable_count)
+-		goto unlock_out;
++	/*
++	 * The parents are only needed for the gate operation below, so a
++	 * clock that is still in use, or that is explicitly ignored, must
++	 * not wake them up.
++	 */
++	if (core->enable_count || (core->flags & CLK_IGNORE_UNUSED)) {
++		clk_enable_unlock(flags);
++		return;
++	}
+ 
+-	if (core->flags & CLK_IGNORE_UNUSED)
+-		goto unlock_out;
++	clk_enable_unlock(flags);
+ 
+ 	/*
+-	 * some gate clocks have special needs during the disable-unused
+-	 * sequence.  call .disable_unused if available, otherwise fall
+-	 * back to .disable
++	 * A clock that cannot report whether it is enabled, or that cannot
++	 * be gated at all, has nothing to do in this pass; do not wake its
++	 * parent up for it.
+ 	 */
+-	if (clk_core_is_enabled(core)) {
++	if (!core->ops->is_enabled ||
++	    (!core->ops->disable_unused && !core->ops->disable))
++		return;
++
++	if (core->flags & CLK_OPS_PARENT_ENABLE) {
++		if (clk_core_prepare_enable(core->parent))
++			return;
++
++		parent_on = true;
++	}
++
++	flags = clk_enable_lock();
++
++	if (!core->enable_count && clk_core_is_enabled(core)) {
++		/*
++		 * some gate clocks have special needs during the
++		 * disable-unused sequence.  call .disable_unused if
++		 * available, otherwise fall back to .disable
++		 */
+ 		trace_clk_disable(core);
+ 		if (core->ops->disable_unused)
+ 			core->ops->disable_unused(core->hw);
+@@ -1573,9 +1595,9 @@ static void __init clk_disable_unused_subtree(struct clk_core *core)
+ 		trace_clk_disable_complete(core);
+ 	}
+ 
+-unlock_out:
+ 	clk_enable_unlock(flags);
+-	if (core->flags & CLK_OPS_PARENT_ENABLE)
++
++	if (parent_on)
+ 		clk_core_disable_unprepare(core->parent);
+ }
+ 
