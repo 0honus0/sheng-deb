@@ -2,7 +2,7 @@
 
 [制镜、桌面与内核更新](dosc/debian.md) · [本仓库的适配与修复](CHANGELOG.md)
 
-`main` 默认构建中文 GNOME 镜像，根分区标签为 `debian`。在 [Build sheng Debian](https://github.com/0honus0/sheng-deb/actions/workflows/build.yml) 选择 `target`。默认 `image` 制作完整镜像，`kernel` 只生成内核包和配套 Image、DTB，`iris` 只构建视频驱动包。
+`main` 默认构建中文 GNOME 镜像，根分区标签为 `debian`。在 [Build sheng Debian](https://github.com/0honus0/sheng-deb/actions/workflows/build.yml) 选择 `target`。默认 `image` 制作完整镜像，`kernel` 只生成内核包和配套 Image、DTB，`iris` 只构建视频驱动包，`pen` 只构建手写笔状态工具。
 
 ## 当前上游
 
@@ -13,7 +13,7 @@
 | 视频编解码 | [phxinyang/qualcomm-iris-vaapi](https://github.com/phxinyang/qualcomm-iris-vaapi) | 按原作者的 Debian 打包规则构建 ARM64 用户态驱动，配合内核中的 Qualcomm Iris 驱动。 |
 | 设备固件 | [ianchb/sheng-firmware](https://github.com/ianchb/sheng-firmware) | 沿用制镜上游的固件集，包含 CS35L43 扬声器、触控和指纹固件。 |
 | 键盘认证 | [ianchb/sheng_devauth](https://github.com/ianchb/sheng_devauth) | 沿用制镜上游的键盘认证服务，复用 qteesupplicant 的 RPMB 监听器。 |
-| 手写笔状态 | [ianchb/xiaomi-pen-status](https://github.com/ianchb/xiaomi-pen-status) | 整机制镜下载最新发布包，独立源码工具跟随默认分支。 |
+| 手写笔状态 | [ianchb/xiaomi-pen-status](https://github.com/ianchb/xiaomi-pen-status) | 使用默认分支的 `build-deb.sh`，在目标 Debian 发行版的 ARM64 环境内链接该发行版的 Qt 6。 |
 
 [versions.toml](versions.toml) 中的源码默认跟随上游最新提交。制镜与内核的手填引用留空即可。每次构建的 `sheng-build-manifest` 记录本次实际使用的提交。
 
@@ -23,7 +23,8 @@
 
 - **三系统引导** 升级时，用同一构建的 `debian-esp` 中的 Image 和 DTB 组装引导，根分区安装配套内核模块。单独生成的 `boot.img` 不适用于三系统。
 - **视频驱动**的 [Chrome 旧帧同步修复](https://github.com/phxinyang/qualcomm-iris-vaapi/pull/29) 依赖内核支持按解码顺序输出。[AV1 隐藏帧选项](https://github.com/phxinyang/qualcomm-iris-vaapi/pull/30) 可在应用启动时设置 `V4L2_VA_AV1_FORCE_SHOWN=1`，制镜默认不启用。
-- **内核补丁** 来自 [GhfunNiHe/sm8550-mainline](https://github.com/GhfunNiHe/sm8550-mainline)，按 [series](patches/kernel/series) 顺序应用。Iris 两项改动支持按解码顺序输出并保留错误缓冲区时间戳。显示启动相关的三项改动处理父时钟启停和 DSI PLL 锁定失败后的清理。
+- **Iris 和时钟补丁** 来自 [GhfunNiHe/sm8550-mainline](https://github.com/GhfunNiHe/sm8550-mainline)，按 [series](patches/kernel/series) 顺序应用。Iris 两项改动支持按解码顺序输出并保留错误缓冲区时间戳。显示启动相关的三项改动处理父时钟启停和 DSI PLL 锁定失败后的清理。
+- **显示交接** 回移 [Linux 主线 SM8550 MDSS 修复](https://github.com/torvalds/linux/commit/aa7466a0f1191ebf179c785b62609874110b2a93)，让显示控制器在内核接管时继续读取开机画面。
 
 ### 7.4 实机验证
 
@@ -40,7 +41,7 @@
 
 仅带 Iris 补丁的内核通过 Fastboot 临时启动。Chrome 的 H.264 回拖三次和 VP9 连续播放均未出现意外倒退。FFmpeg 硬解 AV1、H.264、VP9 和 HEVC 共 2,970 帧，逐帧像素与软件解码一致。以上测试覆盖本地样片，未验证在线 8K HDR。
 
-该次启动还记录到 8 次 DSI PLL 锁定失败和 16 次时钟警告。后加的三项时钟补丁待上机核对，需复测开机显示、刷新率切换及休眠唤醒。
+该次启动还记录到 8 次 DSI PLL 锁定失败和 16 次时钟警告。后加的三项时钟补丁和显示交接修复待上机核对，需复测开机显示、刷新率切换及休眠唤醒。
 
 ## 仓库目录
 

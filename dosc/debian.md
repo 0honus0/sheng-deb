@@ -38,11 +38,15 @@ sudo sshd -T | grep -E '^(passwordauthentication|permitrootlogin) '
 
 默认镜像只安装 GNOME。GJS OSK 是独立的 GNOME Shell 扩展。制镜时从 [GNOME 扩展站](https://extensions.gnome.org/extension/5949/gjs-osk/) 获取与镜像中 Shell 主版本兼容的版本。点顶栏键盘图标开关，点键盘右下角移动图标后拖动，再点一次结束。登录界面和锁屏由系统单独管理。
 
+## 手写笔状态
+
+制镜和单独构建都使用目标发行版的 Qt 6 编译原作者源码。已安装的系统可下载 `xiaomi-pen-status-deb`，在下载目录执行 `sudo apt install --reinstall ./xiaomi-pen-status_*_arm64.deb` 覆盖同版本包。GNOME 默认没有传统托盘，可从应用列表打开「手写笔状态」。
+
 ## 手动构建
 
 在 [Build sheng Debian](https://github.com/0honus0/sheng-deb/actions/workflows/build.yml) 选择维护分支 `main`，点击 Run workflow。
 
-- `target` 默认为 `image`，生成完整镜像。选择 `kernel` 仅生成 `kernel-custom-deb` 和 `debian-esp`，选择 `iris` 仅生成 `iris-deb`。
+- `target` 默认为 `image`，生成完整镜像。选择 `kernel` 仅生成 `kernel-custom-deb` 和 `debian-esp`，选择 `iris` 仅生成 `iris-deb`，选择 `pen` 仅生成 `xiaomi-pen-status-deb`。
 - `version` 留空取上游默认分支，也可以填写该仓库的提交号、分支或标签。`kernel_ref` 单独选择 awsl1414 内核分支、标签或提交，留空跟随默认分支。Debian、内核和 Iris 的提交只记录在本次临时分支及 sheng-build-manifest 中。
 - 勾选 `check_only` 会检查源码、补丁、派发和清理流程，跳过所选目标的构建。完整制镜默认生成 Trixie 中文 GNOME 镜像，根分区标签为 debian，使用自编 ARM64 内核。根镜像与固件包加密上传，需要设置 `ARTIFACT_PASSWORD`。系统密码可通过 `ROOTFS_PASSWORD` 设置。若沿用公开默认值，首次联网前请修改普通用户和 root 两个账户的密码。
 - 第一个任务准备源码并触发 [Sheng Debian worker](https://github.com/0honus0/sheng-deb/actions/workflows/rootfs.yml)。请在第二个任务查看编译结果和下载产物。成功后清理任务按分支名称和提交号删除本次 build/运行号-尝试号 分支。失败或取消时保留临时分支，便于检查。临时分支公开可见，补丁和源码中不要存放凭据。
