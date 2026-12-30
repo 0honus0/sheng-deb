@@ -2,6 +2,7 @@
 
 | 时间（北京时间） | 变更项 | 提交 |
 | --- | --- | --- |
+| 2026-12-30 21:55 | Iris 视频驱动改跟 [phxinyang 原仓库](https://github.com/phxinyang/qualcomm-iris-vaapi) 的默认分支，纳入 Chrome 旧帧同步修复和 AV1 隐藏帧可选处理。 | [`d826fa6`](https://github.com/0honus0/sheng-deb/commit/d826fa6cf776f9ee0ebc9a23dd89cf16489b814d) |
 | 2026-12-30 21:23 | 移除旧内核预编译路径。独立 boot 镜像与三系统导出文件使用同一内核包。 | [`3089657`](https://github.com/0honus0/sheng-deb/commit/3089657155ff99d2602cec24c69f61b075be30df) |
 | 2026-12-30 21:21 | 改用 awsl1414 的内核发布脚本和配套配置，保留手填引用。制镜加入高通 Iris 视频驱动、GNOME 相机及指纹锁屏认证。 | [`267e99a`](https://github.com/0honus0/sheng-deb/commit/267e99a) |
 | 2026-12-30 20:17 | 在主源之外增加所选发行版的 Debian 安全更新源和常规更新源，基础包安装前启用 HTTPS 证书。 | [`0c15549`](https://github.com/0honus0/sheng-deb/commit/0c15549b57bdf69023b65d33c245ec018985c15b) |
