@@ -23,13 +23,22 @@
 
 - **三系统引导** 升级时，用同一构建的 `debian-esp` 中的 Image 和 DTB 组装引导，根分区安装配套内核模块。单独生成的 `boot.img` 不适用于三系统。
 - **视频驱动**的 [Chrome 旧帧同步修复](https://github.com/phxinyang/qualcomm-iris-vaapi/pull/29) 依赖内核支持按解码顺序输出。[AV1 隐藏帧选项](https://github.com/phxinyang/qualcomm-iris-vaapi/pull/30) 可在应用启动时设置 `V4L2_VA_AV1_FORCE_SHOWN=1`，制镜默认不启用。
-- **Iris 内核适配** 从 [GhfunNiHe/sm8550-mainline](https://github.com/GhfunNiHe/sm8550-mainline) 移植[两项补丁](patches/kernel/series)，增加按解码顺序输出的控制项，并保留错误缓冲区时间戳。[内核包](https://github.com/0honus0/sheng-deb/actions/runs/52762836828) 已编译并完成离线核对，实机效果待验证。
+- **Iris 内核适配** 从 [GhfunNiHe/sm8550-mainline](https://github.com/GhfunNiHe/sm8550-mainline) 移植[两项补丁](patches/kernel/series)，增加按解码顺序输出的控制项，并保留错误缓冲区时间戳。
 
 ### 7.4 实机验证
 
 2026-12-30 使用未加本仓库内核补丁的 7.4 测试。定时和电源键唤醒共 5 次均恢复联网，PCIe 低功耗警告仍在。指纹解锁和前后摄像头连续出帧已验证。
 
-同一段 720p60 AV1 样片，Chrome 159 硬解时画面倒退 258 次。仅给 Chrome 启用上面的 AV1 选项后，中段未再倒退，片尾仍有 4 帧异常。此结果来自用户态驱动和应用设置，带两项补丁的内核尚未上机。
+使用 [Iris 用户态驱动](https://github.com/phxinyang/qualcomm-iris-vaapi/commit/5c55bf653b8c4fe6cf104fd027d84c88928856be) 和 Chrome 159 播放同一段 720p60 AV1 编号样片。倒退次数按实际采到的画面编号统计。
+
+| 7.4 内核 | AV1 选项 | 采样帧数 | 画面倒退次数 |
+| --- | --- | ---: | ---: |
+| 上游原版 | 关闭 | 715 | 258 |
+| 上游原版 | 开启 | 718 | 4，均在片尾 |
+| [加入两项补丁](https://github.com/0honus0/sheng-deb/actions/runs/52762836828) | 关闭 | 716 | 0 |
+| 加入两项补丁 | 开启 | 717 | 0 |
+
+带补丁的内核通过 Fastboot 临时启动。Chrome 的 H.264 回拖三次和 VP9 连续播放均未出现意外倒退。FFmpeg 硬解 AV1、H.264、VP9 和 HEVC 共 2,970 帧，逐帧像素与软件解码一致。以上测试覆盖本地样片，未验证在线 8K HDR。
 
 ## 仓库目录
 
