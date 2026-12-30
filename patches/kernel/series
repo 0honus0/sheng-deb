@@ -8,3 +8,4 @@ aa7466a0f-sm8550-mdss-smmu.patch
 9fdb15a51-dp-stream-timeout.patch
 c6f7bf91e-dp-restore-fec-dsc.patch
 10bb11a77-wcd938x-impedance.patch
+11930527a-iris-encoder-deblocking.patch
