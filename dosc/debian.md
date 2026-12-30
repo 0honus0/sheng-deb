@@ -44,6 +44,18 @@ sudo sshd -T | grep -E '^(passwordauthentication|permitrootlogin) '
 
 rootfs 补丁在提交临时分支前应用，kernel 补丁在执行任务拉取内核后应用。用户态软件包当前沿用上游下载流程，userspace、packages 和 overlay 目录不会自动装入镜像。外部软件包和 Debian 软件源仍按构建时的可用版本下载。
 
+## 日常软件更新
+
+制镜时保留 Debian 主源，按所选发行版从[更新源模板](../overlay/etc/apt/sources.list.d/sheng-updates.sources.in)生成 `/etc/apt/sources.list.d/sheng-updates.sources`。Debian 13 对应 `trixie-security` 和 `trixie-updates`。测试版的安全支持范围与稳定版不同。制镜流程没有启用自动安装更新，也没有锁定软件包。
+
+```sh
+sudo apt update
+apt -s upgrade
+sudo apt upgrade
+```
+
+第一条刷新索引，第二条预览变更，确认后再执行第三条。若清单涉及 `linux-xiaomi-sheng`、固件或声卡适配包，先确认包来源和配套版本。kShimC 内嵌的内核、DTB 和根分区内核模块必须匹配。若用过 Mutter 触控修复，较新的 Debian 官方包可能替换 `+sheng` 版本，升级后复测快捷设置里的首次触摸。
+
 ## 导出内核和设备树
 
 下载 `debian-esp` 产物，将 `EFI/Debian/Image` 与 `EFI/Debian/sm8550-xiaomi-sheng.dtb` 分别传给 [sheng-boot](https://github.com/0honus0/sheng-boot) 的 `--linux-image` 和 `--dtb`。前者是未压缩的 ARM64 Linux 内核，后者描述平板硬件。把两者打包进引导镜像后，kShimC 可以直接加载 Debian，按分区标签找到根文件系统。只替换 ESP 上的文件不会更新 kShimC 内嵌的内核。

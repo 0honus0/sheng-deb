@@ -2,6 +2,7 @@
 
 | 时间（北京时间） | 变更项 | 提交 |
 | --- | --- | --- |
+| 2026-12-30 20:17 | 在主源之外增加所选发行版的 Debian 安全更新源和常规更新源，基础包安装前启用 HTTPS 证书。 | [`0c15549`](https://github.com/0honus0/sheng-deb/commit/0c15549b57bdf69023b65d33c245ec018985c15b) |
 | 2026-12-29 21:16 | **临时补丁，独立选装**。回移 [Mutter !4914](https://gitlab.gnome.org/GNOME/mutter/-/merge_requests/4914)，修复[从快捷面板打开设置后首次触摸落到后台窗口](https://gitlab.gnome.org/GNOME/mutter/-/issues/4442)。Debian 源码已包含修复时跳过。官方包实测通过后移除补丁和独立构建。 | [`7ff2de7`](https://github.com/0honus0/sheng-deb/commit/7ff2de76aa1ad8457bd48b7bdf07a979f8f1772f) |
 | 2026-12-29 19:09 | 默认制镜改为中文 GNOME 单桌面，GDM 自动登录 `honus`，缩放 200%。预装并启用 GJS OSK，支持顶栏开关和拖动。按镜像中的 Shell 主版本从 GNOME 官方自动获取最新兼容版。 | [`764570c`](https://github.com/0honus0/sheng-deb/commit/764570c1a6965c9c3a6eee1ff2ccdc1029b26d30) [`006f9f4`](https://github.com/0honus0/sheng-deb/commit/006f9f4ad4716a907ec39ae4ac93004a5b8b5f73) |
 | 2026-12-29 18:40 | 原版 qbootctl 标记当前槽前等待两条 boot 分区链接和 udev 队列就绪，完成后只读复核实际标志。避免分区重扫时找不到 boot_a。 | [`62617b5`](https://github.com/0honus0/sheng-deb/commit/62617b5de38594009f03a25890ba1f4ac78da536) |
