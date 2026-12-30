@@ -1000,6 +1000,7 @@ jobs:
           sudo debootstrap \
             --arch=arm64 \
             --components=main,contrib,non-free-firmware \
+            --include=ca-certificates \
             "${{ inputs.distro_suite }}" \
             "$ROOTFS_MOUNT" \
             http://deb.debian.org/debian/
@@ -1019,14 +1020,17 @@ jobs:
       # ----------------------------------------------------------------
 
       - name: "Install Base Packages"
+        env:
+          SUITE: ${{ inputs.distro_suite }}
         run: |
+          sed "s/@SUITE@/$SUITE/g" downstream/overlay/etc/apt/sources.list.d/sheng-updates.sources.in \
+            | sudo tee "$ROOTFS_MOUNT/etc/apt/sources.list.d/sheng-updates.sources" >/dev/null
           sudo chroot "$ROOTFS_MOUNT" apt-get update
           sudo chroot "$ROOTFS_MOUNT" apt-get install -y \
             systemd systemd-sysv \
             sudo vim wget curl \
             network-manager openssh-server \
             wpasupplicant dbus \
-            ca-certificates \
             chrony \
             iw \
             lm-sensors \
