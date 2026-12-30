@@ -8,7 +8,7 @@
 
 内核和设备树来自 [awsl1414/sm8550-mainline](https://github.com/awsl1414/sm8550-mainline) 的同一构建。工作流只走源码构建，使用上游发布脚本生成的 Debian 包。三系统打包时选用 `debian-esp` 中的 Image 和 DTB，保留设备树的 `mem_sleep_default`。请勿把上游单系统 boot 镜像直接写入三系统设备。
 
-GNOME 镜像随附 GNOME 相机、libcamera、PipeWire 相机插件和 GStreamer 支持。指纹驱动与 fprintd 负责录入，libpam-fprintd 供 GDM 锁屏验证。用户需在本机录入指纹。可用 `wpctl status` 查看摄像头，用 `iris-device-check` 检查视频驱动。Iris 通过 [原仓库](https://github.com/FFT-infra/qualcomm-iris-vaapi) 的 Debian 打包规则构建。
+GNOME 镜像随附 GNOME 相机、libcamera、PipeWire 相机插件和 GStreamer 支持。指纹驱动与 fprintd 负责录入，libpam-fprintd 供 GDM 锁屏验证。用户需在本机录入指纹。可用 `wpctl status` 查看摄像头，用 `iris-device-check` 检查视频驱动。Iris 跟随 [phxinyang 原仓库](https://github.com/phxinyang/qualcomm-iris-vaapi) 的默认分支，使用其 Debian 打包规则。Chrome 的[旧帧修复](https://github.com/phxinyang/qualcomm-iris-vaapi/pull/29) 需要内核支持按解码顺序输出。仅凭 `vainfo` 列出支持的格式无法判断播放是否正常。
 
 ## 账户、密码和 SSH
 
