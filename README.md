@@ -2,7 +2,7 @@
 
 [制镜、桌面与内核更新](dosc/debian.md) · [本仓库的适配与修复](CHANGELOG.md)
 
-`main` 默认构建中文 GNOME 镜像，根分区标签为 `debian`。仓库只维护构建流程、补丁和配套工具，构建时获取上游源码。
+`main` 默认构建中文 GNOME 镜像，根分区标签为 `debian`。在 [Build sheng Debian](https://github.com/0honus0/sheng-deb/actions/workflows/build.yml) 选择 `target`。默认 `image` 制作完整镜像，`kernel` 只生成内核包和配套 Image、DTB，`iris` 只构建视频驱动包。
 
 ## 当前上游
 
@@ -21,15 +21,15 @@
 
 当前采用的 awsl1414 分支在 [map220v 的 SM8550 内核](https://github.com/map220v/sm8550-mainline) 基础上维护 sheng 适配。该分支的 [7.4 设备树](https://github.com/awsl1414/sm8550-mainline/blob/sheng-7.4/arch/arm64/boot/dts/qcom/sm8550-xiaomi-sheng.dts) 默认使用 `s2idle`。该内核还包含主摄驱动和 PCIe 休眠适配。[sheng-boot](https://github.com/0honus0/sheng-boot) 组装时保留设备树的休眠参数。
 
-- **主分支**直接使用上游内核，[内核补丁列表](patches/kernel/series) 当前为空。三系统升级时，用同一构建的 `debian-esp` 中的 Image 和 DTB 组装引导，根分区安装配套内核模块。单独生成的 `boot.img` 不适用于三系统。
+- **三系统引导** 升级时，用同一构建的 `debian-esp` 中的 Image 和 DTB 组装引导，根分区安装配套内核模块。单独生成的 `boot.img` 不适用于三系统。
 - **视频驱动**的 [Chrome 旧帧同步修复](https://github.com/phxinyang/qualcomm-iris-vaapi/pull/29) 依赖内核支持按解码顺序输出。[AV1 隐藏帧选项](https://github.com/phxinyang/qualcomm-iris-vaapi/pull/30) 可在应用启动时设置 `V4L2_VA_AV1_FORCE_SHOWN=1`，制镜默认不启用。
-- **[Iris 实验分支](https://github.com/0honus0/sheng-deb/tree/test/iris-frame-order)** 另有两项内核补丁，用于验证画面倒退和同步失败。实验包的验证状态见[变更记录](CHANGELOG.md)。
+- **Iris 内核适配** 从 [GhfunNiHe/sm8550-mainline](https://github.com/GhfunNiHe/sm8550-mainline) 移植[两项补丁](patches/kernel/series)，增加按解码顺序输出的控制项，并保留错误缓冲区时间戳。[内核包](https://github.com/0honus0/sheng-deb/actions/runs/52762836828) 已编译并完成离线核对，实机效果待验证。
 
 ### 7.4 实机验证
 
 2026-12-30 使用未加本仓库内核补丁的 7.4 测试。定时和电源键唤醒共 5 次均恢复联网，PCIe 低功耗警告仍在。指纹解锁和前后摄像头连续出帧已验证。
 
-同一段 720p60 AV1 样片，Chrome 159 硬解时画面倒退 258 次。仅给 Chrome 启用上面的 AV1 选项后，中段未再倒退，片尾仍有 4 帧异常。此结果来自用户态驱动和应用设置，实验内核尚未上机。
+同一段 720p60 AV1 样片，Chrome 159 硬解时画面倒退 258 次。仅给 Chrome 启用上面的 AV1 选项后，中段未再倒退，片尾仍有 4 帧异常。此结果来自用户态驱动和应用设置，带两项补丁的内核尚未上机。
 
 ## 仓库目录
 

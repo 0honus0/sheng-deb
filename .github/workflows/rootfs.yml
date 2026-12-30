@@ -3,13 +3,18 @@
 # ============================================================================
 
 name: Sheng Debian worker
-run-name: Sheng · ${{ github.ref_name }} · ${{ inputs.check_only && 'check' || 'image' }}
+run-name: Sheng · ${{ github.ref_name }} · ${{ inputs.check_only && 'check' || inputs.target }}
 permissions:
   contents: read
 
 on:
   workflow_dispatch:
     inputs:
+      target:
+        description: "Build target"
+        type: choice
+        options: [image, kernel, iris]
+        default: image
       check_only:
         type: boolean
         default: false
@@ -145,7 +150,7 @@ jobs:
   # ==========================================================================
   build-kernel:
     needs: validate
-    if: ${{ !inputs.check_only }}
+    if: ${{ !inputs.check_only && inputs.target != 'iris' }}
     name: "Build Kernel"
     runs-on: ubuntu-24.04-arm
 
@@ -204,7 +209,7 @@ jobs:
   # ==========================================================================
   build-fastrpc:
     needs: validate
-    if: ${{ !inputs.check_only }}
+    if: ${{ !inputs.check_only && inputs.target == 'image' }}
     name: "Build fastrpc"
     runs-on: ubuntu-24.04-arm
 
@@ -279,7 +284,7 @@ jobs:
   # ==========================================================================
   build-libssc:
     needs: validate
-    if: ${{ !inputs.check_only }}
+    if: ${{ !inputs.check_only && inputs.target == 'image' }}
     name: "Build libssc"
     runs-on: ubuntu-24.04-arm
 
@@ -437,7 +442,7 @@ jobs:
   # ==========================================================================
   build-sheng-sensors:
     needs: validate
-    if: ${{ !inputs.check_only }}
+    if: ${{ !inputs.check_only && inputs.target == 'image' }}
     name: "Build sheng-sensors"
     runs-on: ubuntu-24.04-arm
 
@@ -506,7 +511,7 @@ jobs:
   # ==========================================================================
   build-sheng-devauth:
     needs: validate
-    if: ${{ !inputs.check_only }}
+    if: ${{ !inputs.check_only && inputs.target == 'image' }}
     name: "Build sheng-devauth"
     runs-on: ubuntu-24.04-arm
 
@@ -577,7 +582,7 @@ jobs:
   build-iris:
     name: Build Qualcomm Iris VA-API
     needs: validate
-    if: ${{ !inputs.check_only }}
+    if: ${{ !inputs.check_only && inputs.target != 'kernel' }}
     runs-on: ubuntu-24.04-arm
     container: debian:${{ inputs.distro_suite }}-slim
     steps:
@@ -1287,11 +1292,13 @@ jobs:
           compression-level: 1
 
   cleanup:
-    needs: [validate, build-rootfs]
+    needs: [validate, build-kernel, build-iris, build-rootfs]
     if: >-
       !cancelled() && needs.validate.result == 'success' &&
-      ((inputs.check_only && needs.build-rootfs.result == 'skipped') ||
-       (!inputs.check_only && needs.build-rootfs.result == 'success'))
+      (inputs.check_only ||
+       (inputs.target == 'kernel' && needs.build-kernel.result == 'success') ||
+       (inputs.target == 'iris' && needs.build-iris.result == 'success') ||
+       (inputs.target == 'image' && needs.build-rootfs.result == 'success'))
     permissions:
       contents: write
     runs-on: ubuntu-24.04

@@ -1,8 +1,13 @@
 name: Build sheng Debian
-run-name: Debian · ${{ inputs.version || 'HEAD' }} · ${{ inputs.check_only && 'check' || 'image' }}
+run-name: Debian · ${{ inputs.version || 'HEAD' }} · ${{ inputs.check_only && 'check' || inputs.target }}
 on:
   workflow_dispatch:
     inputs:
+      target:
+        description: "Build target"
+        type: choice
+        options: [image, kernel, iris]
+        default: image
       version:
         description: "ianchb/debian-sheng branch, tag or commit (blank = latest upstream default)"
         type: string
@@ -38,15 +43,16 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           bash tests/prepare-source.sh
           /usr/bin/python3 scripts/stage-build.py --branch "$BRANCH" --ref="$VERSION" --kernel-ref="$KERNEL_REF"
-      - name: Push temporary branch and dispatch the image workflow
+      - name: Push temporary branch and dispatch the worker
         env:
           GH_TOKEN: ${{ github.token }}
           COMMIT: ${{ steps.stage.outputs.commit }}
           CHECK: ${{ inputs.check_only }}
+          TARGET: ${{ inputs.target }}
         run: |
           set -euo pipefail
           git push --force-with-lease="refs/heads/$BRANCH:" origin "$COMMIT:refs/heads/$BRANCH"
-          gh workflow run rootfs.yml --ref "$BRANCH" -f check_only="$CHECK" \
+          gh workflow run rootfs.yml --ref "$BRANCH" -f target="$TARGET" -f check_only="$CHECK" \
             -f distro_suite=trixie -f desktop=GNOME -f username=honus -f language=zh_CN.UTF-8 \
             -f boot_mode=custom -f custom_partition=debian
           echo "[Follow the worker]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/rootfs.yml?query=branch%3A$BRANCH)" >> "$GITHUB_STEP_SUMMARY"
