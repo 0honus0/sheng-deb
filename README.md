@@ -1,6 +1,6 @@
 # 小米平板 6S Pro（sheng）Debian
 
-[制镜、桌面与内核更新](dosc/debian.md) · [内核补丁与分支对照](dosc/kernel.md) · [本仓库的适配与修复](CHANGELOG.md)
+[制镜、桌面与内核更新](dosc/debian.md) · [待解决问题](dosc/problem.md) · [内核补丁与分支对照](dosc/kernel.md) · [本仓库的适配与修复](CHANGELOG.md)
 
 `main` 默认构建中文 GNOME 镜像，根分区标签为 `debian`。在 [Build sheng Debian](https://github.com/0honus0/sheng-deb/actions/workflows/build.yml) 选择 `target`。默认 `image` 制作完整镜像，`kernel` 只生成内核包和配套 Image、DTB，`iris` 只构建视频驱动包，`pen` 只构建手写笔状态工具。
 
@@ -21,7 +21,7 @@
 
 当前采用的 awsl1414 分支在 [map220v 的 SM8550 内核](https://github.com/map220v/sm8550-mainline) 基础上维护 sheng 适配。该分支的 [7.4 设备树](https://github.com/awsl1414/sm8550-mainline/blob/sheng-7.4/arch/arm64/boot/dts/qcom/sm8550-xiaomi-sheng.dts) 默认使用 `s2idle`。该内核还包含主摄驱动和 PCIe 休眠适配。[sheng-boot](https://github.com/0honus0/sheng-boot) 组装时保留设备树的休眠参数。
 
-- **三系统引导** 升级时，用同一构建的 `debian-esp` 中的 Image 和 DTB 组装引导，根分区安装配套内核模块。单独生成的 `boot.img` 不适用于三系统。
+- **双系统与三系统引导** 使用 [sheng-boot](https://github.com/0honus0/sheng-boot/blob/main/dosc/assembly.md) 组装 kShimC。双系统选 `--dual-boot`，三系统提供 `--uefi`。Image、DTB 和根分区模块取自同一次构建。请勿用单系统 `boot.img` 覆盖多系统菜单。
 - **视频驱动**的 [Chrome 旧帧同步修复](https://github.com/phxinyang/qualcomm-iris-vaapi/pull/29) 依赖内核支持按解码顺序输出。[AV1 隐藏帧选项](https://github.com/phxinyang/qualcomm-iris-vaapi/pull/30) 可在应用启动时设置 `V4L2_VA_AV1_FORCE_SHOWN=1`，制镜默认不启用。
 - **内核补丁** 按 [series](patches/kernel/series) 顺序应用。从 [GhfunNiHe/sm8550-mainline](https://github.com/GhfunNiHe/sm8550-mainline) 移植 Iris 解码顺序和时间戳修复、H.264 与 HEVC 编码滤波控制、父时钟与 DSI PLL 清理、外接 DisplayPort 故障恢复及 WCD938x 耳机阻抗测量修复。
 - **显示交接** 回移 [Linux 主线 SM8550 MDSS 修复](https://github.com/torvalds/linux/commit/aa7466a0f1191ebf179c785b62609874110b2a93)，让显示控制器在内核接管时继续读取开机画面。
@@ -41,7 +41,7 @@
 
 仅带 Iris 补丁的内核通过 Fastboot 临时启动。Chrome 的 H.264 回拖三次和 VP9 连续播放均未出现意外倒退。FFmpeg 硬解 AV1、H.264、VP9 和 HEVC 共 2,970 帧，逐帧像素与软件解码一致。以上测试覆盖本地样片，未验证在线 8K HDR。
 
-2026-12-31 从 [完整镜像 52779577577](https://github.com/0honus0/sheng-deb/actions/runs/52779577577) 配套的双系统常驻引导启动。与仅带两项 Iris 补丁的启动记录相比，DSI PLL 锁定失败从 8 次降为 0，时钟警告从 16 次降为 0，显示 SMMU 上下文错误从 10 次降为 0。Iris 编码滤波控制已可枚举。其余硬件验证范围见[分支对照](dosc/kernel.md)。
+2026-12-31 从 [完整镜像 52779577577](https://github.com/0honus0/sheng-deb/actions/runs/52779577577) 配套的双系统常驻引导启动。与仅带两项 Iris 补丁的启动记录相比，DSI PLL 锁定失败从 8 次降为 0，时钟警告从 16 次降为 0，显示 SMMU 上下文错误从 10 次降为 0。Iris 编码滤波控制已可枚举。FPC1553 指纹唤醒实测正常。Wi-Fi 在短时挂起后恢复联网，PCIe L2 超时仍可复现。后续复测见[问题清单](dosc/problem.md)。
 
 ## 仓库目录
 

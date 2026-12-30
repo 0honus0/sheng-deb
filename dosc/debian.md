@@ -1,12 +1,12 @@
 # 制镜、桌面与内核更新
 
-[返回仓库首页](../README.md) · [变更记录](../CHANGELOG.md)
+[返回仓库首页](../README.md) · [待解决问题](problem.md) · [变更记录](../CHANGELOG.md)
 
 命令从仓库根目录执行。
 
 ## 硬件支持
 
-内核和设备树来自 [awsl1414/sm8550-mainline](https://github.com/awsl1414/sm8550-mainline) 的同一构建。工作流只走源码构建，使用上游发布脚本生成的 Debian 包。三系统打包时选用 `debian-esp` 中的 Image 和 DTB，保留设备树的 `mem_sleep_default`。请勿把上游单系统 boot 镜像直接写入三系统设备。
+内核和设备树来自 [awsl1414/sm8550-mainline](https://github.com/awsl1414/sm8550-mainline) 的同一构建。工作流使用上游发布脚本生成 Debian 包。双系统和三系统打包均选用 `debian-esp` 中的 Image 和 DTB，保留设备树的 `mem_sleep_default`。请勿直接刷入上游单系统 boot 镜像。
 
 GNOME 镜像随附 GNOME 相机、libcamera、PipeWire 相机插件和 GStreamer 支持。指纹驱动与 fprintd 负责录入，libpam-fprintd 供 GDM 锁屏验证。用户需在本机录入指纹。可用 `wpctl status` 查看摄像头，用 `iris-device-check` 检查视频驱动。Iris 跟随 [phxinyang 原仓库](https://github.com/phxinyang/qualcomm-iris-vaapi) 的默认分支，使用其 Debian 打包规则。Chrome 的[旧帧修复](https://github.com/phxinyang/qualcomm-iris-vaapi/pull/29) 需要内核支持按解码顺序输出。仅凭 `vainfo` 列出支持的格式无法判断播放是否正常。
 
@@ -30,13 +30,27 @@ systemctl is-active ssh.service
 sudo sshd -T | grep -E '^(passwordauthentication|permitrootlogin) '
 ```
 
-旧版构建 52267904738 单独设置了用户 `honus`、密码登录、禁用 root 远程登录并显式启用 SSH。该版本的平板实测可用普通账户登录。现有安装沿用本机密码。仓库的 Actions Secret 无法从 GitHub 页面读回，修改它只影响以后的制镜。`ARTIFACT_PASSWORD` 用于压缩包，和系统登录密码的用途不同。Debian 无需 macOS 安装种子。
-
-引导器和固件交接问题在各自项目处理。
+[完整镜像 52779577577](https://github.com/0honus0/sheng-deb/actions/runs/52779577577) 实测 SSH 开机启用，普通用户可用密码登录，root 禁止密码登录。修改 `ROOTFS_PASSWORD` 只影响以后的制镜。`ARTIFACT_PASSWORD` 用于压缩包。Debian 无需 macOS 安装种子。
 
 ## 桌面和悬浮键盘
 
 默认镜像只安装 GNOME。GJS OSK 是独立的 GNOME Shell 扩展。制镜时从 [GNOME 扩展站](https://extensions.gnome.org/extension/5949/gjs-osk/) 获取与镜像中 Shell 主版本兼容的版本。点顶栏键盘图标开关，点键盘右下角移动图标后拖动，再点一次结束。登录界面和锁屏由系统单独管理。
+
+实机另外启用了 Dash to Panel 底栏、智能拼音和 4 GiB ZRAM，单独安装了 Mutter 触摸修复，并在用户设置中关闭自动亮度和活动热角。底栏布局下，键盘开关随状态区移到底部。以上设置不随镜像强制启用。
+
+## 安装本地 deb 包和日常应用
+
+默认镜像已带 GNOME「相机」(`gnome-snapshot`)。需要用文件管理器双击安装本地软件包时，可在平板上安装 GNOME「软件」和 Debian 插件。以下命令同时安装终端 GPU 监视器 nvtop。
+
+```sh
+sudo apt update
+sudo apt install gnome-software gnome-software-plugin-deb packagekit xdg-utils nvtop
+xdg-mime query default application/vnd.debian.binary-package
+```
+
+实机返回 `gnome-software-local-file-packagekit.desktop`。双击可信的 `.deb` 文件会进入安装详情页，再点「安装」并按提示认证。若打开了其他程序，可右键选择「打开方式」里的「软件」。
+
+[VS Code](https://code.visualstudio.com/download) 和 [Google Chrome](https://www.google.com/chrome/) 使用官方 Linux ARM64 的 `.deb` 包。平板架构可用 `dpkg --print-architecture` 查看。实机安装后，微软和 Google 的 ARM64 更新源均可用。上述日常应用按需安装，未加入制镜工作流。
 
 ## 手写笔状态
 
@@ -69,7 +83,7 @@ sudo apt upgrade
 
 ## 导出内核和设备树
 
-下载 `debian-esp` 产物，将 `EFI/Debian/Image` 与 `EFI/Debian/sm8550-xiaomi-sheng.dtb` 分别传给 [sheng-boot](https://github.com/0honus0/sheng-boot) 的 `--linux-image` 和 `--dtb`。前者是未压缩的 ARM64 Linux 内核，后者描述平板硬件。把两者打包进引导镜像后，kShimC 可以直接加载 Debian，按分区标签找到根文件系统。只替换 ESP 上的文件不会更新 kShimC 内嵌的内核。
+下载 `debian-esp` 产物，将 `EFI/Debian/Image` 与 `EFI/Debian/sm8550-xiaomi-sheng.dtb` 分别传给 [sheng-boot](https://github.com/0honus0/sheng-boot/blob/main/dosc/assembly.md) 的 `--linux-image` 和 `--dtb`。HyperOS 与 Debian 双系统使用 `--dual-boot`，需要 macOS 的三系统使用 `--uefi <文件>`。前者无需读取 ESP。两种方式均由 kShimC 直接启动内嵌的 Debian 内核，按分区标签找到根文件系统。只替换 ESP 上的文件不会更新 kShimC 内嵌的内核。
 
 在 Linux 上使用 Bash、dpkg、gzip、coreutils 和 device-tree-compiler。输入是可信的 arm64 内核包，例如工作流导出的 `kernel-custom-deb` 产物。无需安装包或使用 sudo。在仓库根目录运行，第二个参数指定一个尚不存在的本地目录。
 
