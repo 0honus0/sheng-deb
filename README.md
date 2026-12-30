@@ -1,23 +1,43 @@
-# sheng Debian 增量维护
+# 小米平板 6S Pro（sheng）Debian
 
-[制镜、桌面与内核更新](dosc/debian.md) · [变更记录](CHANGELOG.md)
+[制镜、桌面与内核更新](dosc/debian.md) · [本仓库的适配与修复](CHANGELOG.md)
 
-`main` 只维护小米平板 6S Pro（sheng）的构建流程、补丁、工具与测试。上游源码在构建时临时获取。本地工具和 Actions 默认随上游更新，`versions.toml` 记录来源和选取规则。每次记录实际使用的提交，只对该次构建生效。遇到冲突停止构建，核对上游是否已修复后再更新或移除补丁。
+`main` 默认构建中文 GNOME 镜像，根分区标签为 `debian`。仓库只维护构建流程、补丁和配套工具，构建时获取上游源码。
 
-| 上游 | 跟随方式 |
-| --- | --- |
-| [ianchb/debian-sheng](https://github.com/ianchb/debian-sheng) | 默认分支最新提交。Actions 的 `version` 可临时指定其他版本 |
-| [awsl1414/sm8550-mainline](https://github.com/awsl1414/sm8550-mainline) | 默认分支，使用内核仓库配套的发布脚本和配置。Actions 的 `kernel_ref` 可临时指定分支、标签或提交 |
-| [phxinyang/qualcomm-iris-vaapi](https://github.com/phxinyang/qualcomm-iris-vaapi) | 在目标 Debian 发行版中按上游打包规则构建高通视频驱动 |
-| [ianchb/xiaomi-pen-status](https://github.com/ianchb/xiaomi-pen-status) | 独立工具读取默认分支。整机制镜中的托盘程序仍走原制镜流程 |
+## 当前上游
 
-Debian 使用分区标签定位根目录，无需 macOS 安装种子。使用 [sheng-boot](https://github.com/0honus0/sheng-boot) 直接引导时，升级内核需同步更新引导内的 Image、DTB 与根分区的内核模块。
+| 组件 | 来源 | 采用的内容 |
+| --- | --- | --- |
+| 制镜 | [ianchb/debian-sheng](https://github.com/ianchb/debian-sheng) | Debian 根文件系统和设备软件包。Actions 的 `version` 可指定分支、标签或提交。 |
+| 内核与设备树 | [awsl1414/sm8550-mainline](https://github.com/awsl1414/sm8550-mainline) | 使用配套的 [发布脚本和配置](https://github.com/awsl1414/sm8550-mainline/tree/HEAD/scripts/release)。Actions 的 `kernel_ref` 可单独指定分支、标签或提交。 |
+| 视频编解码 | [phxinyang/qualcomm-iris-vaapi](https://github.com/phxinyang/qualcomm-iris-vaapi) | 按原作者的 Debian 打包规则构建 ARM64 用户态驱动，配合内核中的 Qualcomm Iris 驱动。 |
+| 设备固件 | [ianchb/sheng-firmware](https://github.com/ianchb/sheng-firmware) | 沿用制镜上游的固件集，包含 CS35L43 扬声器、触控和指纹固件。 |
+| 键盘认证 | [ianchb/sheng_devauth](https://github.com/ianchb/sheng_devauth) | 沿用制镜上游的键盘认证服务，复用 qteesupplicant 的 RPMB 监听器。 |
+| 手写笔状态 | [ianchb/xiaomi-pen-status](https://github.com/ianchb/xiaomi-pen-status) | 整机制镜下载最新发布包，独立源码工具跟随默认分支。 |
+
+[versions.toml](versions.toml) 中的源码默认跟随上游最新提交。制镜与内核的手填引用留空即可。每次构建的 `sheng-build-manifest` 记录本次实际使用的提交。
+
+## 内核和视频驱动
+
+当前采用的 awsl1414 分支在 [map220v 的 SM8550 内核](https://github.com/map220v/sm8550-mainline) 基础上维护 sheng 适配。该分支的 [7.4 设备树](https://github.com/awsl1414/sm8550-mainline/blob/sheng-7.4/arch/arm64/boot/dts/qcom/sm8550-xiaomi-sheng.dts) 默认使用 `s2idle`。该内核还包含主摄驱动和 PCIe 休眠适配。[sheng-boot](https://github.com/0honus0/sheng-boot) 组装时保留设备树的休眠参数。
+
+- **主分支**直接使用上游内核，[内核补丁列表](patches/kernel/series) 当前为空。三系统升级时，用同一构建的 `debian-esp` 中的 Image 和 DTB 组装引导，根分区安装配套内核模块。单独生成的 `boot.img` 不适用于三系统。
+- **视频驱动**的 [Chrome 旧帧同步修复](https://github.com/phxinyang/qualcomm-iris-vaapi/pull/29) 依赖内核支持按解码顺序输出。[AV1 隐藏帧选项](https://github.com/phxinyang/qualcomm-iris-vaapi/pull/30) 可在应用启动时设置 `V4L2_VA_AV1_FORCE_SHOWN=1`，制镜默认不启用。
+- **[Iris 实验分支](https://github.com/0honus0/sheng-deb/tree/test/iris-frame-order)** 另有两项内核补丁，用于验证画面倒退和同步失败。实验包的验证状态见[变更记录](CHANGELOG.md)。
+
+### 7.4 实机验证
+
+2026-12-30 使用未加本仓库内核补丁的 7.4 测试。定时和电源键唤醒共 5 次均恢复联网，PCIe 低功耗警告仍在。指纹解锁和前后摄像头连续出帧已验证。
+
+同一段 720p60 AV1 样片，Chrome 159 硬解时画面倒退 258 次。仅给 Chrome 启用上面的 AV1 选项后，中段未再倒退，片尾仍有 4 帧异常。此结果来自用户态驱动和应用设置，实验内核尚未上机。
+
+## 仓库目录
 
 | 目录 | 用途 |
 | --- | --- |
 | packages/ | 按组件存放 Debian 打包源码和构建脚本 |
 | patches/rootfs/ | Debian 构建源码补丁 |
-| patches/kernel/ | 针对指定内核版本的补丁 |
+| patches/kernel/ | 按 series 顺序应用的内核补丁 |
 | patches/userspace/ | 针对用户态组件的补丁 |
 | overlay/ | 按目标根目录布局存放独立的设备文件 |
 | scripts/ | 独立工具，优先复用现有构建产物 |
