@@ -6,7 +6,7 @@ on:
       target:
         description: "Build target"
         type: choice
-        options: [image, kernel, iris]
+        options: [image, kernel, iris, pen]
         default: image
       version:
         description: "ianchb/debian-sheng branch, tag or commit (blank = latest upstream default)"

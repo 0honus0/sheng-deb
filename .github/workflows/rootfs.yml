@@ -13,7 +13,7 @@ on:
       target:
         description: "Build target"
         type: choice
-        options: [image, kernel, iris]
+        options: [image, kernel, iris, pen]
         default: image
       check_only:
         type: boolean
@@ -150,7 +150,7 @@ jobs:
   # ==========================================================================
   build-kernel:
     needs: validate
-    if: ${{ !inputs.check_only && inputs.target != 'iris' }}
+    if: ${{ !inputs.check_only && (inputs.target == 'image' || inputs.target == 'kernel') }}
     name: "Build Kernel"
     runs-on: ubuntu-24.04-arm
 
@@ -582,7 +582,7 @@ jobs:
   build-iris:
     name: Build Qualcomm Iris VA-API
     needs: validate
-    if: ${{ !inputs.check_only && inputs.target != 'kernel' }}
+    if: ${{ !inputs.check_only && (inputs.target == 'image' || inputs.target == 'iris') }}
     runs-on: ubuntu-24.04-arm
     container: debian:${{ inputs.distro_suite }}-slim
     steps:
@@ -606,6 +606,32 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  build-pen:
+    name: Build Xiaomi Pen Status
+    needs: validate
+    if: ${{ !inputs.check_only && (inputs.target == 'image' || inputs.target == 'pen') }}
+    runs-on: ubuntu-24.04-arm
+    container: debian:${{ inputs.distro_suite }}-slim
+    steps:
+      - name: Install the target suite's Qt development packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates python3 build-essential qt6-base-dev qt6-svg-dev
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the upstream package against the target Qt
+        run: |
+          python3 downstream/scripts/prepare-source.py xiaomi-pen-status --out pen
+          cd pen
+          sh build-deb.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xiaomi-pen-status-deb
+          path: pen/xiaomi-pen-status_*_arm64.deb
+          if-no-files-found: error
+          retention-days: 3
+
   # RootFS Assembly — collects every .deb, builds the image
   build-rootfs:
     name: "Build RootFS"
@@ -613,6 +639,7 @@ jobs:
     needs:
       - build-kernel
       - build-iris
+      - build-pen
       - build-fastrpc
       - build-libssc
       - build-iio-sensor-proxy
@@ -700,6 +727,11 @@ jobs:
         with:
           name: iris-deb
           path: iris-deb
+
+      - name: Download Xiaomi Pen Status
+        uses: actions/download-artifact@v8
+        with:
+          name: xiaomi-pen-status-deb
 
       - name: "Download fastrpc"
         uses: actions/download-artifact@v8
@@ -822,25 +854,6 @@ jobs:
         with:
           name: xiaomi-sheng-thp-deb
           path: xiaomi-sheng-thp*.deb
-          retention-days: 3
-          if-no-files-found: error
-
-      - name: "Download xiaomi-pen-status"
-        run: |
-          LATEST_TAG=$(gh release list --repo ianchb/xiaomi-pen-status --limit 1 --json tagName -q '.[0].tagName')
-          gh release download "$LATEST_TAG" \
-            --repo ianchb/xiaomi-pen-status \
-            --pattern "*.deb" \
-            --clobber
-          echo "✓ xiaomi-pen-status.deb downloaded"
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: "Upload xiaomi-pen-status"
-        uses: actions/upload-artifact@v7
-        with:
-          name: xiaomi-pen-status-deb
-          path: xiaomi-pen-status*.deb
           retention-days: 3
           if-no-files-found: error
 
@@ -1292,12 +1305,13 @@ jobs:
           compression-level: 1
 
   cleanup:
-    needs: [validate, build-kernel, build-iris, build-rootfs]
+    needs: [validate, build-kernel, build-iris, build-pen, build-rootfs]
     if: >-
       !cancelled() && needs.validate.result == 'success' &&
       (inputs.check_only ||
        (inputs.target == 'kernel' && needs.build-kernel.result == 'success') ||
        (inputs.target == 'iris' && needs.build-iris.result == 'success') ||
+       (inputs.target == 'pen' && needs.build-pen.result == 'success') ||
        (inputs.target == 'image' && needs.build-rootfs.result == 'success'))
     permissions:
       contents: write
