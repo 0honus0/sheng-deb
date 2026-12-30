@@ -4,6 +4,12 @@
 
 命令从仓库根目录执行。
 
+## 硬件支持
+
+内核和设备树来自 [awsl1414/sm8550-mainline](https://github.com/awsl1414/sm8550-mainline) 的同一构建。工作流只走源码构建，使用上游发布脚本生成的 Debian 包。三系统打包时选用 `debian-esp` 中的 Image 和 DTB，保留设备树的 `mem_sleep_default`。请勿把上游单系统 boot 镜像直接写入三系统设备。
+
+GNOME 镜像随附 GNOME 相机、libcamera、PipeWire 相机插件和 GStreamer 支持。指纹驱动与 fprintd 负责录入，libpam-fprintd 供 GDM 锁屏验证。用户需在本机录入指纹。可用 `wpctl status` 查看摄像头，用 `iris-device-check` 检查视频驱动。Iris 通过 [原仓库](https://github.com/FFT-infra/qualcomm-iris-vaapi) 的 Debian 打包规则构建。
+
 ## 账户、密码和 SSH
 
 以下是从 [Build sheng Debian](../.github/workflows/build.yml) 派发到 [rootfs.yml](../.github/workflows/rootfs.yml) 的新镜像默认值。更新内核不会重建账户，也不会改变已安装系统的密码。
@@ -60,7 +66,7 @@ sudo apt upgrade
 
 下载 `debian-esp` 产物，将 `EFI/Debian/Image` 与 `EFI/Debian/sm8550-xiaomi-sheng.dtb` 分别传给 [sheng-boot](https://github.com/0honus0/sheng-boot) 的 `--linux-image` 和 `--dtb`。前者是未压缩的 ARM64 Linux 内核，后者描述平板硬件。把两者打包进引导镜像后，kShimC 可以直接加载 Debian，按分区标签找到根文件系统。只替换 ESP 上的文件不会更新 kShimC 内嵌的内核。
 
-在 Linux 上使用 Bash、dpkg、gzip、coreutils 和 device-tree-compiler。输入是可信的 arm64 内核包，例如原工作流自编内核的 `kernel-custom-deb` 产物。无需安装包或使用 sudo。在仓库根目录运行，第二个参数指定一个尚不存在的本地目录。
+在 Linux 上使用 Bash、dpkg、gzip、coreutils 和 device-tree-compiler。输入是可信的 arm64 内核包，例如工作流导出的 `kernel-custom-deb` 产物。无需安装包或使用 sudo。在仓库根目录运行，第二个参数指定一个尚不存在的本地目录。
 
 ```bash
 ./scripts/export-esp.sh ./linux-xiaomi-sheng.deb ./debian-esp
@@ -74,7 +80,7 @@ cat debian-esp/kernel-version.txt
 
 ## 按版本取源码和编译
 
-需要 Git 和 Python 3.11 以上版本。自动读取内核分支还需要 PyYAML（Debian 的 `python3-yaml`）。以下命令在仓库根目录执行。要单次指定分支、标签或提交，可给脚本加 `--ref`，例如 `./scripts/prepare-source.py rootfs --ref master --check`。并行或分步构建时请核对实际采用的上游提交，上游可能在两次调用之间变化。
+需要 Git 和 Python 3.11 以上版本。以下命令在仓库根目录执行。要单次指定分支、标签或提交，可给脚本加 `--ref`，例如 `./scripts/prepare-source.py rootfs --ref master --check`。并行或分步构建时请核对实际采用的上游提交，上游可能在两次调用之间变化。
 
 ```bash
 ./tests/prepare-source.sh

@@ -71,7 +71,7 @@ on:
           Boot mode:
           - single: Boot from partition "userdata"
           - dual: Boot from partition "linux"
-          - custom: Boot from custom partition (No prebuilt kernel available)
+          - custom: Boot from custom partition
         type: choice
         options:
           - 'single (userdata)'
@@ -89,17 +89,6 @@ on:
         type: string
         required: false
         default: ''
-
-      kernel_source:
-        description: |
-          Kernel Source:
-          - prebuilt: awsl1414/sm8550-mainline
-          - custom_build: Custom repo
-        type: choice
-        options:
-          - 'prebuilt'
-          - 'custom_build'
-        default: 'prebuilt'
 
       firmware_repo:
         description: 'Firmware Repo URL'
@@ -152,7 +141,7 @@ jobs:
           if-no-files-found: error
 
   # ==========================================================================
-  # Kernel (conditional on custom_build)
+  # Kernel
   # ==========================================================================
   build-kernel:
     needs: validate
@@ -161,16 +150,10 @@ jobs:
     runs-on: ubuntu-24.04-arm
 
     steps:
-      - name: "Skip (Prebuilt Kernel)"
-        if: ${{ inputs.kernel_source != 'custom_build' }}
-        run: echo "✓ Using prebuilt kernel, build skipped"
-
       - name: "Checkout Repo"
-        if: ${{ inputs.kernel_source == 'custom_build' }}
         uses: actions/checkout@v7
 
       - name: "Install Build Tools"
-        if: ${{ inputs.kernel_source == 'custom_build' }}
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -178,7 +161,6 @@ jobs:
             ccache clang llvm lld dwarves kmod zstd libgmp-dev cpio rsync dpkg-dev xz-utils device-tree-compiler
 
       - name: "Restore ccache"
-        if: ${{ inputs.kernel_source == 'custom_build' }}
         uses: actions/cache@v6
         with:
           path: /home/runner/.ccache
@@ -188,47 +170,32 @@ jobs:
             ccache-kernel-
 
       - name: "Clone Kernel Repo"
-        if: ${{ inputs.kernel_source == 'custom_build' }}
         run: |
           python3 downstream/scripts/prepare-source.py kernel --out linux
 
       - name: Build the upstream sheng release
-        if: ${{ inputs.kernel_source == 'custom_build' }}
         env:
           CCACHE_DIR: /home/runner/.ccache
           CCACHE_MAXSIZE: 10G
         run: |
           bash linux/scripts/release/build.sh
           cp linux/out/linux-xiaomi-sheng.deb .
-          dpkg-deb --fsys-tarfile linux-xiaomi-sheng.deb | tar -xO ./boot/Image.gz-dtb_sheng > Image.gz-dtb_sheng
           ccache --show-stats
 
       - name: Export ESP files from the matching kernel package
-        if: inputs.kernel_source == 'custom_build'
         run: |
           downstream/scripts/export-esp.sh linux-xiaomi-sheng.deb debian-esp
       - uses: actions/upload-artifact@v7
-        if: inputs.kernel_source == 'custom_build'
         with:
           name: debian-esp
           path: debian-esp/
           if-no-files-found: error
 
       - name: "Upload Kernel Package"
-        if: ${{ inputs.kernel_source == 'custom_build' }}
         uses: actions/upload-artifact@v7
         with:
           name: kernel-custom-deb
           path: linux-xiaomi-sheng.deb
-          retention-days: 3
-          if-no-files-found: error
-
-      - name: "Upload Kernel Image"
-        if: ${{ inputs.kernel_source == 'custom_build' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: kernel-custom-image
-          path: Image.gz-dtb_sheng
           retention-days: 3
           if-no-files-found: error
 
@@ -670,10 +637,6 @@ jobs:
             echo "::warning::ROOTFS_PASSWORD is not set; the image will use the default password 'password'."
           fi
           if [[ "${{ inputs.boot_mode }}" == "custom" ]]; then
-            if [[ "${{ inputs.kernel_source }}" != "custom_build" ]]; then
-              echo "Error: Custom partition requires custom_build kernel"
-              exit 1
-            fi
             if [[ -z "${{ inputs.custom_partition }}" ]]; then
               echo "Error: custom_partition is required when boot_mode=custom"
               exit 1
@@ -694,19 +657,9 @@ jobs:
           case "${{ inputs.boot_mode }}" in
             'single (userdata)')
               echo "label=userdata" >> $GITHUB_OUTPUT
-              if [[ "$QUIET_BOOT" == "true" ]]; then
-                echo "boot_img_pattern=boot_sheng_singleboot_plymouth.img" >> $GITHUB_OUTPUT
-              else
-                echo "boot_img_pattern=boot_sheng_singleboot.img" >> $GITHUB_OUTPUT
-              fi
               ;;
             'dual (linux)')
               echo "label=linux" >> $GITHUB_OUTPUT
-              if [[ "$QUIET_BOOT" == "true" ]]; then
-                echo "boot_img_pattern=boot_sheng_dualboot_plymouth.img" >> $GITHUB_OUTPUT
-              else
-                echo "boot_img_pattern=boot_sheng_dualboot.img" >> $GITHUB_OUTPUT
-              fi
               ;;
             'custom')
               echo "label=${{ inputs.custom_partition }}" >> $GITHUB_OUTPUT
@@ -728,38 +681,10 @@ jobs:
       # Acquire Kernel
       # ----------------------------------------------------------------
 
-      - name: "[Prebuilt] Download Kernel"
-        if: ${{ inputs.kernel_source != 'custom_build' }}
-        run: |
-          LATEST_TAG=$(gh release list --repo awsl1414/sm8550-mainline --limit 1 --json tagName -q '.[0].tagName')
-          echo "  Latest tag: $LATEST_TAG"
-
-          BOOT_PATTERN="${{ steps.partition.outputs.boot_img_pattern }}"
-          gh release download "$LATEST_TAG" \
-            --repo awsl1414/sm8550-mainline \
-            --pattern "$BOOT_PATTERN" \
-            --clobber
-          mv "$BOOT_PATTERN" boot.img
-
-          gh release download "$LATEST_TAG" \
-            --repo awsl1414/sm8550-mainline \
-            --pattern "linux-xiaomi-sheng*.deb" \
-            --clobber
-          echo "✓ Prebuilt kernel downloaded"
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: "[Custom] Download Kernel Package"
-        if: ${{ inputs.kernel_source == 'custom_build' }}
+      - name: "Download Kernel Package"
         uses: actions/download-artifact@v8
         with:
           name: kernel-custom-deb
-
-      - name: "[Custom] Download Kernel Image"
-        if: ${{ inputs.kernel_source == 'custom_build' }}
-        uses: actions/download-artifact@v8
-        with:
-          name: kernel-custom-image
 
       # ----------------------------------------------------------------
       # Download Build-Job Artifacts
@@ -1311,17 +1236,17 @@ jobs:
           echo "✓ Image unmounted, UUID set"
 
       # ----------------------------------------------------------------
-      # Boot Image (custom kernel only)
+      # Boot Image
       # ----------------------------------------------------------------
 
-      - name: "[Custom] Generate boot.img"
-        if: ${{ inputs.kernel_source == 'custom_build' }}
+      - name: "Generate boot.img"
         run: |
           PARTITION="${{ steps.partition.outputs.label }}"
           CMDLINE="root=PARTLABEL=$PARTITION rootwait"
           if [[ "${{ steps.partition.outputs.quiet_boot_enabled }}" == "true" ]]; then
             CMDLINE="$CMDLINE quiet splash plymouth.ignore-serial-consoles fbcon=map:1"
           fi
+          dpkg-deb --fsys-tarfile linux-xiaomi-sheng.deb | tar -xO ./boot/Image.gz-dtb_sheng > Image.gz-dtb_sheng
           chmod +x mkbootimg
           ./mkbootimg \
             --kernel Image.gz-dtb_sheng \
