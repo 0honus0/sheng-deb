@@ -3,3 +3,4 @@ bdb28dbc3-iris-decode-order.patch
 efdd5446f-clk-unused-parent.patch
 5467b8f56-clk-orphan-parent.patch
 735f50e6e-dsi-pll-cleanup.patch
+aa7466a0f-sm8550-mdss-smmu.patch
