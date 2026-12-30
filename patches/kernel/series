@@ -4,3 +4,6 @@ efdd5446f-clk-unused-parent.patch
 5467b8f56-clk-orphan-parent.patch
 735f50e6e-dsi-pll-cleanup.patch
 aa7466a0f-sm8550-mdss-smmu.patch
+5ee175e06-dp-link-training.patch
+9fdb15a51-dp-stream-timeout.patch
+c6f7bf91e-dp-restore-fec-dsc.patch

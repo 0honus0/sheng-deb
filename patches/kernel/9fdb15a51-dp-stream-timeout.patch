@@ -1,0 +1,95 @@
+From 9fdb15a510d4ff66c8ad5eb055d8d583a08abb69 Mon Sep 17 00:00:00 2001
+From: GhfunNiHe <131235947+GhfunNiHe@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 19:29:48 +0800
+Subject: [PATCH] drm/msm/dp: Release the pixel clock when stream startup times
+ out
+
+Stream startup enables the pixel clock before waiting for video. A
+timeout leaves the stream marked as clocked even though the display never
+reaches power_on. The next enable then fails with -EINVAL.
+
+Treat a missing main link ready bit as a timeout too. Disable VSC packets
+and the pixel clock while the link is still running. Skip audio, HDR and
+PPS updates on failed streams.
+
+Inject both readiness timeouts with simulated hardware callbacks and
+verify that a subsequent stream enable succeeds.
+
+OpenAI Codex assisted with the driver review, fix and validation.
+
+Fixes: ac12c30bc556 ("drm/msm/dp: introduce stream_id for each DP panel")
+Signed-off-by: GhfunNiHe <131235947+GhfunNiHe@users.noreply.github.com>
+---
+ drivers/gpu/drm/msm/dp/dp_ctrl.c    | 16 ++++++++--------
+ drivers/gpu/drm/msm/dp/dp_display.c |  9 ++++++---
+ 2 files changed, 14 insertions(+), 11 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/dp/dp_ctrl.c b/drivers/gpu/drm/msm/dp/dp_ctrl.c
+index c11429a92e65..96b73d21d7b7 100644
+--- a/drivers/gpu/drm/msm/dp/dp_ctrl.c
++++ b/drivers/gpu/drm/msm/dp/dp_ctrl.c
+@@ -2649,7 +2649,6 @@ int msm_dp_ctrl_prepare_stream_on(struct msm_dp_ctrl *msm_dp_ctrl,
+ int msm_dp_ctrl_on_stream(struct msm_dp_ctrl *msm_dp_ctrl, struct msm_dp_panel *panel)
+ {
+ 	int ret = 0;
+-	bool mainlink_ready = false;
+ 	struct msm_dp_ctrl_private *ctrl;
+ 	unsigned long pixel_rate;
+ 
+@@ -2690,16 +2689,17 @@ int msm_dp_ctrl_on_stream(struct msm_dp_ctrl *msm_dp_ctrl, struct msm_dp_panel *
+ 	msm_dp_write_link(ctrl, REG_DP_STATE_CTRL, DP_STATE_CTRL_SEND_VIDEO);
+ 
+ 	ret = msm_dp_ctrl_wait4video_ready(ctrl);
+-	if (ret)
++	if (!ret && !msm_dp_ctrl_mainlink_ready(ctrl))
++		ret = -ETIMEDOUT;
++	if (ret) {
++		msm_dp_panel_disable_vsc_sdp(panel);
++		msm_dp_ctrl_off_pixel_clk(msm_dp_ctrl, panel->stream_id);
+ 		return ret;
++	}
+ 
+-	mainlink_ready = msm_dp_ctrl_mainlink_ready(ctrl);
+-	drm_dbg_dp(ctrl->drm_dev,
+-		"mainlink %s\n", mainlink_ready ? "READY" : "NOT READY");
+-	if (mainlink_ready)
+-		msm_dp_ctrl_enable_fec_dsc(ctrl, panel);
++	msm_dp_ctrl_enable_fec_dsc(ctrl, panel);
+ 
+-	return ret;
++	return 0;
+ }
+ 
+ void msm_dp_ctrl_reinit_phy(struct msm_dp_ctrl *msm_dp_ctrl)
+diff --git a/drivers/gpu/drm/msm/dp/dp_display.c b/drivers/gpu/drm/msm/dp/dp_display.c
+index 9c23ec230707..0e9fbcb6bb14 100644
+--- a/drivers/gpu/drm/msm/dp/dp_display.c
++++ b/drivers/gpu/drm/msm/dp/dp_display.c
+@@ -842,12 +842,13 @@ void msm_dp_display_flush_pps(struct msm_dp *dp)
+ {
+ 	struct msm_dp_display_private *display;
+ 
+-	if (!dp)
++	if (!dp || !dp->power_on)
+ 		return;
+ 
+ 	display = container_of(dp, struct msm_dp_display_private,
+ 				msm_dp_display);
+-	msm_dp_panel_flush_pps(display->panel);
++	if (msm_dp_ctrl_stream_clks_on(display->ctrl, display->panel->stream_id))
++		msm_dp_panel_flush_pps(display->panel);
+ }
+ 
+ int msm_dp_display_get_modes(struct msm_dp *dp)
+@@ -1563,8 +1564,10 @@ void msm_dp_display_atomic_enable(struct msm_dp *msm_dp_display,
+ 	}
+ 
+ 	rc = msm_dp_display_enable(dp, dp->panel);
+-	if (rc)
++	if (rc) {
+ 		DRM_ERROR("DP display enable failed, rc=%d\n", rc);
++		return;
++	}
+ 
+ 	rc = msm_dp_display_post_enable(msm_dp_display);
+ 	if (rc) {

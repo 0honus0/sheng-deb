@@ -1,0 +1,113 @@
+From c6f7bf91e63f56146c4506776517186a3ae860af Mon Sep 17 00:00:00 2001
+From: GhfunNiHe <131235947+GhfunNiHe@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 19:29:48 +0800
+Subject: [PATCH] drm/msm/dp: Restore FEC and DSC after link maintenance
+
+Link training clears the FEC enable bits. When a sink requests retraining
+on an active compressed stream, the maintenance path resumes video
+without restoring forward error correction.
+
+Share the video start sequence with stream enable. Reset the completion
+before sending video and restore FEC and DSC once the link is ready. Skip
+maintenance on an inactive stream.
+
+Verify the FEC enable bit and sink DSC configuration across a simulated
+link maintenance request.
+
+OpenAI Codex assisted with the driver review, fix and validation.
+
+Fixes: c6ea94493828 ("drm/msm/dp: Support DSC and FEC for single-stream DisplayPort")
+Signed-off-by: GhfunNiHe <131235947+GhfunNiHe@users.noreply.github.com>
+---
+ drivers/gpu/drm/msm/dp/dp_ctrl.c | 45 +++++++++++++++++++-------------
+ 1 file changed, 27 insertions(+), 18 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/dp/dp_ctrl.c b/drivers/gpu/drm/msm/dp/dp_ctrl.c
+index 96b73d21d7b7..623a73656f51 100644
+--- a/drivers/gpu/drm/msm/dp/dp_ctrl.c
++++ b/drivers/gpu/drm/msm/dp/dp_ctrl.c
+@@ -2102,11 +2102,33 @@ static int msm_dp_ctrl_reinitialize_mainlink(struct msm_dp_ctrl_private *ctrl,
+ 	return ret;
+ }
+ 
++static int msm_dp_ctrl_send_video(struct msm_dp_ctrl_private *ctrl,
++				  struct msm_dp_panel *panel)
++{
++	int ret;
++
++	reinit_completion(&ctrl->video_comp);
++	msm_dp_write_link(ctrl, REG_DP_STATE_CTRL, DP_STATE_CTRL_SEND_VIDEO);
++
++	ret = msm_dp_ctrl_wait4video_ready(ctrl);
++	if (ret)
++		return ret;
++	if (!msm_dp_ctrl_mainlink_ready(ctrl))
++		return -ETIMEDOUT;
++
++	msm_dp_ctrl_enable_fec_dsc(ctrl, panel);
++
++	return 0;
++}
++
+ static int msm_dp_ctrl_link_maintenance(struct msm_dp_ctrl_private *ctrl,
+ 					struct msm_dp_panel *panel)
+ {
+-	int ret = 0;
+ 	int training_step = DP_TRAINING_NONE;
++	int ret;
++
++	if (!ctrl->stream_clks_on[panel->stream_id])
++		return -ENOTCONN;
+ 
+ 	msm_dp_ctrl_push_idle(&ctrl->msm_dp_ctrl);
+ 
+@@ -2115,15 +2137,11 @@ static int msm_dp_ctrl_link_maintenance(struct msm_dp_ctrl_private *ctrl,
+ 
+ 	ret = msm_dp_ctrl_setup_main_link(ctrl, panel, &training_step);
+ 	if (ret)
+-		goto end;
++		return ret;
+ 
+ 	msm_dp_ctrl_clear_training_pattern(ctrl, panel, DP_PHY_DPRX);
+ 
+-	msm_dp_write_link(ctrl, REG_DP_STATE_CTRL, DP_STATE_CTRL_SEND_VIDEO);
+-
+-	ret = msm_dp_ctrl_wait4video_ready(ctrl);
+-end:
+-	return ret;
++	return msm_dp_ctrl_send_video(ctrl, panel);
+ }
+ 
+ #define SCRAMBLER_RESET_COUNT_VALUE		0xFC
+@@ -2672,8 +2690,6 @@ int msm_dp_ctrl_on_stream(struct msm_dp_ctrl *msm_dp_ctrl, struct msm_dp_panel *
+ 	 * Set up transfer unit values and set controller state to send
+ 	 * video.
+ 	 */
+-	reinit_completion(&ctrl->video_comp);
+-
+ 	msm_dp_ctrl_lane_mapping(ctrl);
+ 	msm_dp_setup_peripheral_flush(ctrl);
+ 
+@@ -2686,20 +2702,13 @@ int msm_dp_ctrl_on_stream(struct msm_dp_ctrl *msm_dp_ctrl, struct msm_dp_panel *
+ 
+ 	msm_dp_ctrl_setup_tr_unit(ctrl, panel);
+ 
+-	msm_dp_write_link(ctrl, REG_DP_STATE_CTRL, DP_STATE_CTRL_SEND_VIDEO);
+-
+-	ret = msm_dp_ctrl_wait4video_ready(ctrl);
+-	if (!ret && !msm_dp_ctrl_mainlink_ready(ctrl))
+-		ret = -ETIMEDOUT;
++	ret = msm_dp_ctrl_send_video(ctrl, panel);
+ 	if (ret) {
+ 		msm_dp_panel_disable_vsc_sdp(panel);
+ 		msm_dp_ctrl_off_pixel_clk(msm_dp_ctrl, panel->stream_id);
+-		return ret;
+ 	}
+ 
+-	msm_dp_ctrl_enable_fec_dsc(ctrl, panel);
+-
+-	return 0;
++	return ret;
+ }
+ 
+ void msm_dp_ctrl_reinit_phy(struct msm_dp_ctrl *msm_dp_ctrl)
