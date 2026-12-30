@@ -9,11 +9,11 @@
 | 范围 | 解决的问题 | 验证方法与进度 |
 | --- | --- | --- |
 | Iris 解码 · 2 项 | 允许按解码顺序输出，保留错误缓冲区的时间戳 | [临时内核](https://github.com/0honus0/sheng-deb/actions/runs/52762836828) 上 Chrome 的 AV1 编号样片未倒帧，四种格式共 2,970 帧与软解一致。 |
-| 时钟框架与 DSI PLL · 3 项 | 避免不必要地开启父时钟，修复开启失败和 PLL 锁定失败后的清理 | 待对照开机日志里的 `clk_core_reparent_orphans`、`clk_disable_unused_subtree` 和 `DSI PLL(0) lock failed`，并复测刷新率切换和唤醒。 |
-| SM8550 显示交接 · 1 项 | [Linux 主线修复](https://github.com/torvalds/linux/commit/aa7466a0f1191ebf179c785b62609874110b2a93) 让显示控制器在内核接管前继续访问开机画面 | 待检查开机显示和 `arm-smmu` 的 `SID=0x1c00` 地址转换错误。 |
+| 时钟框架与 DSI PLL · 3 项 | 避免不必要地开启父时钟，修复开启失败和 PLL 锁定失败后的清理 | [完整镜像首次启动](https://github.com/0honus0/sheng-deb/actions/runs/52779577577) 的 16 次时钟警告和 8 次 PLL 锁定失败均未复现。刷新率切换和唤醒仍待复测。 |
+| SM8550 显示交接 · 1 项 | [Linux 主线修复](https://github.com/torvalds/linux/commit/aa7466a0f1191ebf179c785b62609874110b2a93) 让显示控制器在内核接管前继续访问开机画面 | 完整镜像已进入 GNOME，首次启动无 SMMU 上下文错误。 |
 | 外接 DisplayPort · 3 项 | 链路训练失败后清理 PHY 和时钟，启动超时释放像素时钟，重训练后恢复纠错与显示流压缩 | 待测 Type-C 显示器热插拔、重新连接和支持 DSC 的高带宽模式。三项按顺序应用。 |
 | WCD938x · 1 项 | 耳机阻抗测量失败时保留原分类，恢复浪涌保护 | 待用走板载编解码器的模拟耳机测试插拔。独立 USB 声卡无法覆盖这条路径。 |
-| Iris 编码 · 1 项 | 为 H.264、HEVC 增加去块滤波控制。默认开启，偏移为零 | 待实测两种编码器输出、回放和偏移设置。播放样片只能验证解码。 |
+| Iris 编码 · 1 项 | 为 H.264、HEVC 增加去块滤波控制。默认开启，偏移为零 | 参数转换通过 1,014 组模拟测试。实机 `iris-device-check` 可枚举六项控制，尚未实录回放。 |
 
 除显示交接外，上述补丁来自 [GhfunNiHe 的 7.4 分支](https://github.com/GhfunNiHe/sm8550-mainline/tree/sheng-7.4)。[Linux 主线的另一项 DP 修复](https://github.com/torvalds/linux/commit/190629f1cdcd980652030435df917bd394109b1b) 也处理链路启动失败后的重复关闭。当前补丁覆盖更广，还处理变速失败和运行时电源引用，未重复叠加主线改动。
 
