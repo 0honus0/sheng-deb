@@ -1,24 +1,19 @@
-# sheng Debian 增量维护
+# sheng Debian · Iris 视频倒帧实验
 
-[制镜、桌面与内核更新](dosc/debian.md) · [变更记录](CHANGELOG.md)
+[主分支与整机制镜](https://github.com/0honus0/sheng-deb/tree/main) · [本分支的适配与修复](CHANGELOG.md)
 
-`main` 只维护小米平板 6S Pro（sheng）的构建流程、补丁、工具与测试。上游源码在构建时临时获取。本地工具和 Actions 默认随上游更新，`versions.toml` 记录来源和选取规则。每次记录实际使用的提交，只对该次构建生效。遇到冲突停止构建，核对上游是否已修复后再更新或移除补丁。
+`test/iris-frame-order` 单独构建内核和 Iris 用户态驱动。实验目标是复测 AV1 参考帧复用、H.264 拖动和片尾显示旧帧的问题。
 
-| 上游 | 跟随方式 |
-| --- | --- |
-| [ianchb/debian-sheng](https://github.com/ianchb/debian-sheng) | 默认分支最新提交。Actions 的 `version` 可临时指定其他版本 |
-| [awsl1414/sm8550-mainline](https://github.com/awsl1414/sm8550-mainline) | 默认分支，使用内核仓库配套的发布脚本和配置。Actions 的 `kernel_ref` 可临时指定分支、标签或提交 |
-| [FFT-infra/qualcomm-iris-vaapi](https://github.com/FFT-infra/qualcomm-iris-vaapi) | 在目标 Debian 发行版中按上游打包规则构建高通视频驱动 |
-| [ianchb/xiaomi-pen-status](https://github.com/ianchb/xiaomi-pen-status) | 独立工具读取默认分支。整机制镜中的托盘程序仍走原制镜流程 |
+## 当前上游
 
-Debian 使用分区标签定位根目录，无需 macOS 安装种子。使用 [sheng-boot](https://github.com/0honus0/sheng-boot) 直接引导时，升级内核需同步更新引导内的 Image、DTB 与根分区的内核模块。
+| 组件 | 来源 | 本分支用法 |
+| --- | --- | --- |
+| 内核与设备树 | [awsl1414/sm8550-mainline](https://github.com/awsl1414/sm8550-mainline) | 使用配套发布脚本和配置，`kernel_ref` 留空跟随默认分支。 |
+| Iris 内核补丁 | [GhfunNiHe/sm8550-mainline](https://github.com/GhfunNiHe/sm8550-mainline) | 只移植[补丁列表](patches/kernel/series)中的解码顺序控制与错误时间戳处理。 |
+| Iris 用户态驱动 | [phxinyang/qualcomm-iris-vaapi](https://github.com/phxinyang/qualcomm-iris-vaapi) | 跟随默认分支，用上游 Debian 规则构建 ARM64 包。 |
 
-| 目录 | 用途 |
-| --- | --- |
-| packages/ | 按组件存放 Debian 打包源码和构建脚本 |
-| patches/rootfs/ | Debian 构建源码补丁 |
-| patches/kernel/ | 针对指定内核版本的补丁 |
-| patches/userspace/ | 针对用户态组件的补丁 |
-| overlay/ | 按目标根目录布局存放独立的设备文件 |
-| scripts/ | 独立工具，优先复用现有构建产物 |
-| tests/ | 不需要平板的回归测试 |
+## 构建与验证
+
+手动运行 [rootfs.yml](.github/workflows/rootfs.yml) 时选择本分支。默认生成 `kernel-custom-deb`、`debian-esp` 和 `iris-deb`，勾选 `driver_only` 可只编译驱动。三系统引导使用同批 Image、DTB 和内核模块。
+
+验证时分别测试默认设置和 `V4L2_VA_AV1_FORCE_SHOWN=1`。按画面帧号核对顺序，Chrome 的丢帧计数无法识别闪回旧画面。主分支已记录[未打内核补丁时的实测结果](https://github.com/0honus0/sheng-deb/blob/main/README.md#74-实机验证)。
