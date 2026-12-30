@@ -2,6 +2,7 @@
 
 | 时间（北京时间） | 变更项 | 提交 |
 | --- | --- | --- |
+| 2026-12-30 21:52 | 实验分支的 Iris 用户态驱动改跟 [phxinyang 主线](https://github.com/phxinyang/qualcomm-iris-vaapi)，验证 Chrome 在拖动和片尾读取旧帧的修复及 AV1 隐藏帧处理。 | [`9c06a7c`](https://github.com/0honus0/sheng-deb/commit/9c06a7c82a43df8dbcb1f10bfcc64e998b0def13) |
 | 2026-12-30 21:46 | 实验分支引入 SM8550 Iris 按解码顺序输出和 64 个采集缓冲区（[bdb28dbc3](https://github.com/GhfunNiHe/sm8550-mainline/commit/bdb28dbc33c4f0ad5d1c63ffbb85840f10c6e7b8)），保留错误缓冲区的时间戳（[10445f65b](https://github.com/GhfunNiHe/sm8550-mainline/commit/10445f65ba342e134d8e70e1a25b3b1a15eed71c)）。用于验证 Chrome 倒帧。 | [`f0908e9`](https://github.com/0honus0/sheng-deb/commit/f0908e91b12becb3d3bf1f4ea29d7007c498371a) |
 | 2026-12-30 21:23 | 移除旧内核预编译路径。独立 boot 镜像与三系统导出文件使用同一内核包。 | [`3089657`](https://github.com/0honus0/sheng-deb/commit/3089657155ff99d2602cec24c69f61b075be30df) |
 | 2026-12-30 21:21 | 改用 awsl1414 的内核发布脚本和配套配置，保留手填引用。制镜加入高通 Iris 视频驱动、GNOME 相机及指纹锁屏认证。 | [`267e99a`](https://github.com/0honus0/sheng-deb/commit/267e99a) |
